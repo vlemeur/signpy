@@ -43,8 +43,11 @@ build-backend = "uv_build"
 [tool.uv]
 package = true
 
-[tool.setuptools.package-data]
-signpy = ["py.typed", "static/*.png", "static/sign_capture/*.html", "static/lsf_alphabet/*"]
+[tool.uv.build-backend]
+# Flat layout: the import package signpy/ sits at the repository root.
+# uv_build ships every file under the package directory, so static/ is
+# included without an explicit package-data list.
+module-root = ""
 
 [tool.ruff]
 line-length = 100
