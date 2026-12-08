@@ -1,7 +1,7 @@
 # signpy
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![CI](https://github.com/vlemeur/signpy/actions/workflows/ci.yml/badge.svg)](https://github.com/vlemeur/signpy/actions/workflows/ci.yml)
+[![CI](https://github.com/vlemeur/signpy/actions/workflows/ci.yaml/badge.svg)](https://github.com/vlemeur/signpy/actions/workflows/ci.yaml)
 
 > Hand-sign capture and scoring for the French sign-language (LSF) alphabet,
 > with a live Streamlit application.

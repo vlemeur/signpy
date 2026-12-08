@@ -8,7 +8,7 @@ permissions:
 
 jobs:
   quality:
-    name: prek — lint, types, file checks
+    name: lint, types, file checks
     # Pinned runner image: ubuntu-latest migrates to Ubuntu 26 (2026-10-19);
     # bump deliberately instead of floating. Lint-only job, 24.04 is plenty.
     runs-on: ubuntu-24.04
@@ -53,7 +53,7 @@ jobs:
         run: uv run --locked --group docs sphinx-build -W --keep-going docs docs/_build
 
   tests:
-    name: pytest — test suite (local, no network)
+    name: pytest — test suite
     # Same pinned runner as the quality job (see above).
     runs-on: ubuntu-24.04
     steps:
