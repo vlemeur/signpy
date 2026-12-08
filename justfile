@@ -22,13 +22,17 @@ format:
 type-check:
     uv run --locked ty check
 
-# Run all Git hooks
+# Run all Git hooks — the single lint gate, never ruff directly
 check:
     uv run --locked prek run --all-files
 
-# Run tests; additional pytest arguments are accepted
-test *args:
-    uv run --locked pytest --cov=signpy --cov-report=term-missing {{args}}
+# Run the test suite (local, no network)
+test:
+    uv run --locked pytest
+
+# Test suite with a coverage report (terminal + htmlcov/ + coverage.xml)
+test-cov:
+    uv run --locked pytest --cov --cov-report=term-missing --cov-report=html:htmlcov --cov-report=xml:coverage.xml
 
 # Run every quality check and the tests
 all:

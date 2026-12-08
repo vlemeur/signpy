@@ -141,3 +141,7 @@ data
 
 # Ruff
 .ruff_cache/
+
+# Agents file
+.vibe/
+AGENTS.md
