@@ -24,8 +24,8 @@ just lint          # Ruff lint and format checks (no changes)
 just format        # Ruff fixes and formatting
 just type-check    # ty type checking
 just check         # All prek hooks (can fix files)
-just test          # pytest with coverage
-just test -k app   # Forward additional arguments to pytest
+just test          # pytest (local, no network)
+just test-cov      # pytest with coverage (terminal + htmlcov/ + coverage.xml)
 just all           # All checks and tests
 ```
 
@@ -73,6 +73,6 @@ just build
 ```
 
 This produces a wheel and source distribution in `dist/`.
-Update the version in `pyproject.toml` and [CHANGELOG.md](CHANGELOG.md) before a release.
+Update the version in `pyproject.toml` before a release.
 Publishing is explicit via `uv publish` with the intended registry and credentials;
 the CI validates builds and does not publish packages.

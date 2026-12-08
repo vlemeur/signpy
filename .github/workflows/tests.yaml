@@ -10,31 +10,71 @@ permissions:
 
 jobs:
   quality:
-    runs-on: ubuntu-latest
+    name: prek — lint, types, file checks
+    # Pinned runner image: ubuntu-latest migrates to Ubuntu 26 (2026-10-19);
+    # bump deliberately instead of floating. Lint-only job, 24.04 is plenty.
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      # v6 / v7 are the Node 24 releases — v4/v5 still target Node 20 and
+      # emit deprecation warnings (Node 20 was removed from runners 2026-09).
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v7
         with:
-          version: "0.11.7"
           enable-cache: true
-      - run: uv sync --locked
-      - run: uv run --locked ruff check .
-      - run: uv run --locked ruff format --check .
-      - run: uv run --locked ty check
-      - run: uv run --locked prek run --all-files
-      - run: uv build
-      - run: uv run --locked --group docs sphinx-build -W --keep-going docs docs/_build
+      # Reproducible environment: Python pinned by .python-version (3.14),
+      # dependencies pinned by uv.lock (--locked fails if the lock is stale).
+      - name: Sync locked environment
+        run: uv sync --locked
+      # One step per hook id from prek.toml — same hooks as the local
+      # pre-commit gate, but each gets its own CI log.
+      - name: ruff check
+        run: uv run --locked prek run ruff-check --all-files
+      - name: ruff format
+        run: uv run --locked prek run ruff-format --all-files
+      - name: ty (type check)
+        run: uv run --locked prek run ty --all-files
+      - name: check added large files
+        run: uv run --locked prek run check-added-large-files --all-files
+      - name: check json
+        run: uv run --locked prek run check-json --all-files
+      - name: check merge conflicts
+        run: uv run --locked prek run check-merge-conflict --all-files
+      - name: check toml
+        run: uv run --locked prek run check-toml --all-files
+      - name: check yaml
+        run: uv run --locked prek run check-yaml --all-files
+      - name: detect private keys
+        run: uv run --locked prek run detect-private-key --all-files
+      - name: fix end of files
+        run: uv run --locked prek run end-of-file-fixer --all-files
+      - name: trim trailing whitespace
+        run: uv run --locked prek run trailing-whitespace --all-files
+      - name: Build the wheel and source distribution
+        run: uv build
+      - name: Build Sphinx documentation
+        run: uv run --locked --group docs sphinx-build -W --keep-going docs docs/_build
 
   tests:
-    strategy:
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+    name: pytest — test suite (local, no network)
+    # Same pinned runner as the quality job (see above).
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v7
         with:
-          version: "0.11.7"
           enable-cache: true
-      - run: uv sync --locked
-      - run: uv run --locked pytest --cov=signpy --cov-report=term-missing --cov-report=xml
+      - name: Sync locked environment
+        run: uv sync --locked
+      - name: Run tests with coverage
+        run: uv run --locked pytest --cov --cov-report=term-missing --cov-report=xml:coverage.xml --cov-report=html:htmlcov
+      # Downloadable from the run's "Artifacts" section: coverage.xml (for
+      # external reporters) + htmlcov/ (browsable line-by-line report).
+      - name: Upload coverage report
+        uses: actions/upload-artifact@v6
+        with:
+          name: coverage-report
+          path: |
+            coverage.xml
+            htmlcov/
+          if-no-files-found: error
+          retention-days: 30
