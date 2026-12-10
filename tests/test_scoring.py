@@ -173,21 +173,21 @@ def test_frames_from_payload_on_empty_capture() -> None:
 
 def test_reference_roundtrip(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(references_module, "PATH_REFERENCES", tmp_path)
-    reference = Reference(name="bonjour", kind=REFERENCE_DYNAMIC)
+    reference = Reference(name="hello", kind=REFERENCE_DYNAMIC)
     reference.add_sample(normalize_frames([_fake_hand(seed=seed) for seed in range(4)]))
     references_module.save_reference(reference)
 
-    assert references_module.list_references() == ["bonjour"]
-    loaded = references_module.load_reference("bonjour")
+    assert references_module.list_references() == ["hello"]
+    loaded = references_module.load_reference("hello")
     assert loaded is not None
-    assert loaded.name == "bonjour"
+    assert loaded.name == "hello"
     assert loaded.kind == REFERENCE_DYNAMIC
     assert len(loaded.samples) == 1
     np.testing.assert_allclose(loaded.samples[0], reference.samples[0])
 
-    references_module.delete_reference("bonjour")
+    references_module.delete_reference("hello")
     assert references_module.list_references() == []
-    assert references_module.load_reference("bonjour") is None
+    assert references_module.load_reference("hello") is None
 
 
 def test_reference_static_score_against_samples(tmp_path, monkeypatch) -> None:
