@@ -9,11 +9,11 @@ MIDDLE_MCP = 9
 HAND_LANDMARKS = 21
 
 FINGERS: dict[str, tuple[int, int]] = {
-    "pouce": (1, 4),
+    "thumb": (1, 4),
     "index": (5, 8),
-    "majeur": (9, 12),
-    "annulaire": (13, 16),
-    "auriculaire": (17, 20),
+    "middle": (9, 12),
+    "ring": (13, 16),
+    "pinky": (17, 20),
 }
 
 HAND_CONNECTIONS: tuple[tuple[int, int], ...] = (

@@ -32,8 +32,8 @@ from signpy.scoring import (
 )
 
 IMPORT_MODE_WEBCAM = "Webcam"
-IMPORT_MODE_VIDEO = "Video importee"
-IMPORT_MODE_IMAGES = "Images importees"
+IMPORT_MODE_VIDEO = "Imported video"
+IMPORT_MODE_IMAGES = "Imported images"
 IMPORT_MAX_SIZE = 20_000_000
 
 
@@ -62,7 +62,7 @@ def _hand_figure(shape: np.ndarray, title: str) -> go.Figure:
                 x=[x_values[start], x_values[end]],
                 y=[y_values[start], y_values[end]],
                 mode="lines",
-                line={"color": "#00cc88", "width": 3},
+                line={"color": "#e3e657", "width": 3},
                 hoverinfo="skip",
                 showlegend=False,
             )
@@ -72,7 +72,7 @@ def _hand_figure(shape: np.ndarray, title: str) -> go.Figure:
             x=x_values,
             y=y_values,
             mode="markers",
-            marker={"size": 7, "color": "#ff4b4b"},
+            marker={"size": 7, "color": "#ff0080"},
             showlegend=False,
         )
     )
@@ -88,7 +88,7 @@ def _hand_figure(shape: np.ndarray, title: str) -> go.Figure:
 
 def _show_reference(reference: Reference) -> None:
     """Show the reference to reproduce: one shape or the movement keyframes."""
-    st.subheader("Le signe a reproduire")
+    st.subheader("The sign to reproduce")
     if reference.kind == REFERENCE_STATIC:
         figure = _hand_figure(reference.samples[0], reference.name)
         st.plotly_chart(figure, use_container_width=True)
@@ -103,31 +103,31 @@ def _show_reference(reference: Reference) -> None:
 
 def practice_page() -> None:
     """Render the practice page: see the sign, reproduce it, get scored."""
-    st.header("S'exercer")
+    st.header("Practice")
     names = list_references()
     if not names:
         st.info(
-            "Aucune référence enregistrée pour l'instant. Ouvre l'onglet Références "
-            "en haut de l'écran, enregistre un signe face à la caméra, puis reviens ici."
+            "No reference recorded yet. Open the References tab at the top of the "
+            "screen, record a sign in front of the camera, then come back here."
         )
         return
-    selected = st.selectbox("Signe à travailler", names)
+    selected = st.selectbox("Sign to practice", names)
     reference = load_reference(selected)
     if reference is None or not reference.samples:
-        st.warning(f"La référence {selected!r} est illisible, enregistre-la à nouveau.")
+        st.warning(f"Reference {selected!r} is unreadable, please record it again.")
         return
-    st.caption(f"Type : {reference.kind} - {len(reference.samples)} échantillon(s)")
+    st.caption(f"Type: {reference.kind} - {len(reference.samples)} sample(s)")
 
     reference_column, capture_column = st.columns((2, 3), vertical_alignment="top")
 
     with capture_column:
-        st.subheader("Ta reproduction")
-        st.write("Signe devant la caméra puis clique sur Evaluer dans le composant.")
+        st.subheader("Your reproduction")
+        st.write("Sign in front of the camera, then click Evaluate in the component.")
         capture_id, payload = _capture_payload(key=f"practice-{selected}")
         if payload is not None:
             frames = frames_from_payload(payload)
             if not frames:
-                st.warning("Aucune main détectée pendant la capture.")
+                st.warning("No hand detected during the capture.")
             else:
                 normalized = normalize_frames(frames)
                 if reference.kind == REFERENCE_STATIC:
@@ -159,14 +159,14 @@ def _show_last_result(selected: str) -> None:
     st.metric("Score", f"{score} / 100")
     st.progress(score / 100)
     if feedback:
-        st.info("Doigts à corriger en priorité : " + ", ".join(feedback))
+        st.info("Fingers to fix first: " + ", ".join(feedback))
 
 
 def _save_capture(reference_name: str, kind: str, payload: dict, frame_index: int) -> str | None:
     """Store a capture payload as a reference sample and return an error message."""
     frames = frames_from_payload(payload)
     if not frames:
-        return "Aucune main détectée pendant la capture."
+        return "No hand detected during the capture."
     normalized = normalize_frames(frames)
     if kind == REFERENCE_STATIC:
         sample = normalized[min(frame_index, len(normalized) - 1)]
@@ -188,7 +188,7 @@ def _save_image_batch(payload: dict) -> tuple[int, list[str]]:
     saved = 0
     missed = []
     for image in payload.get("images", []):
-        name = str(image.get("name", "")).strip() or "sans-nom"
+        name = str(image.get("name", "")).strip() or "unnamed"
         hand = hand_from_frame(image)
         if hand is None:
             missed.append(name)
@@ -206,7 +206,7 @@ def _image_entries(uploads: list) -> list[dict[str, str]] | None:
     entries = []
     for uploaded in uploads:
         if uploaded.size > IMPORT_MAX_SIZE:
-            st.warning(f"{uploaded.name} est trop volumineux ({uploaded.size / 1e6:.0f} Mo).")
+            st.warning(f"{uploaded.name} is too large ({uploaded.size / 1e6:.0f} MB).")
             return None
         data_url = "data:image/jpeg;base64," + base64.b64encode(uploaded.getvalue()).decode()
         entries.append({"name": Path(uploaded.name).stem, "url": data_url})
@@ -224,19 +224,19 @@ def _alphabet_entries() -> list[dict[str, str]]:
 
 def record_page() -> None:
     """Render the reference recording page."""
-    st.header("Références")
-    st.write("Enregistre un signe de référence : signe lentement et proprement.")
+    st.header("References")
+    st.write("Record a reference sign: sign slowly and cleanly.")
     mode = st.radio(
         "Source",
         [IMPORT_MODE_WEBCAM, IMPORT_MODE_VIDEO, IMPORT_MODE_IMAGES],
         key="record-mode",
     )
-    name = st.text_input("Nom du signe", placeholder="exemple : B, bonjour, merci")
-    kind = st.radio("Type de signe", REFERENCE_KINDS, key="record-kind")
+    name = st.text_input("Sign name", placeholder="e.g. B, hello, thank you")
+    kind = st.radio("Sign type", REFERENCE_KINDS, key="record-kind")
     if kind == REFERENCE_DYNAMIC:
-        st.caption("Le signe est enregistré comme une séquence de mouvements.")
+        st.caption("The sign is recorded as a movement sequence.")
     else:
-        st.caption("Une seule image du signe est conservée (la dernière en webcam).")
+        st.caption("A single image of the sign is kept (the last one from the webcam).")
 
     clean_name = name.strip()
     if mode == IMPORT_MODE_WEBCAM:
@@ -244,46 +244,46 @@ def record_page() -> None:
         if payload is None:
             return
         if not clean_name:
-            st.warning("Donne un nom au signe avant d'enregistrer.")
+            st.warning("Give the sign a name before recording.")
             return
         error = _save_capture(clean_name, kind, payload, frame_index=-1)
         if error:
             st.warning(error)
             return
-        st.success(f"Référence {clean_name!r} enregistrée.")
+        st.success(f"Reference {clean_name!r} saved.")
     elif mode == IMPORT_MODE_VIDEO:
         uploaded = st.file_uploader(
-            "Clip vidéo du signe (dictionnaire en ligne, quelques secondes)",
+            "Video clip of the sign (online dictionary, a few seconds)",
             type=["mp4", "mov", "webm"],
             key="record-upload",
         )
         if uploaded is None:
             st.info(
-                "Choisis un court clip vidéo montrant le signe une fois, "
-                "puis clique sur Analyser la video dans le composant."
+                "Choose a short video clip showing the sign once, "
+                "then click Analyze video in the component."
             )
             return
         if uploaded.size > IMPORT_MAX_SIZE:
-            st.warning(f"Clip trop volumineux ({uploaded.size / 1e6:.0f} Mo), 20 Mo maximum.")
+            st.warning(f"Clip too large ({uploaded.size / 1e6:.0f} MB), 20 MB max.")
             return
         data_url = "data:video/mp4;base64," + base64.b64encode(uploaded.getvalue()).decode()
         _, payload = _capture_payload(key="record-video", import_mode=True, video_url=data_url)
         if payload is None:
             return
         if not clean_name:
-            st.warning("Donne un nom au signe avant d'enregistrer.")
+            st.warning("Give the sign a name before recording.")
             return
         error = _save_capture(clean_name, kind, payload, frame_index=len(payload["frames"]) // 2)
         if error:
             st.warning(error)
             return
-        st.success(f"Référence {clean_name!r} importée depuis la vidéo.")
+        st.success(f"Reference {clean_name!r} imported from the video.")
     else:
         alphabet_ready = bool(list(PATH_LSF_ALPHABET.glob("*.jpg")))
-        if alphabet_ready and st.button("Importer l'alphabet LSF fourni", key="import-alphabet"):
+        if alphabet_ready and st.button("Import the bundled LSF alphabet", key="import-alphabet"):
             st.session_state["image_entries"] = _alphabet_entries()
         uploads = st.file_uploader(
-            "Ou tes propres images (configurations de main)",
+            "Or your own images (hand configurations)",
             type=["png", "jpg", "jpeg"],
             accept_multiple_files=True,
             key="record-images-upload",
@@ -293,35 +293,32 @@ def record_page() -> None:
         entries = st.session_state.get("image_entries") or []
         if not entries:
             st.info(
-                "Charge l'alphabet dactylologique LSF fourni en un clic, "
-                "ou importe tes propres images de configurations de main, "
-                "puis clique sur Analyser les images dans le composant."
+                "Load the bundled LSF manual alphabet in one click, "
+                "or import your own hand configuration images, "
+                "then click Analyze images in the component."
             )
             return
-        st.caption(
-            f"{len(entries)} image(s) chargée(s) : clique sur Analyser les images "
-            "dans le composant ci-dessous."
-        )
+        st.caption(f"{len(entries)} image(s) loaded: click Analyze images in the component below.")
         _, payload = _capture_payload(key="record-images", import_mode=True, image_urls=entries)
         if payload is None:
             return
         st.session_state["image_entries"] = None
         saved, missed = _save_image_batch(payload)
         if saved:
-            st.success(f"{saved} référence(s) importée(s) depuis les images.")
+            st.success(f"{saved} reference(s) imported from the images.")
         if missed:
-            st.warning("Aucune main détectée dans : " + ", ".join(missed))
+            st.warning("No hand detected in: " + ", ".join(missed))
 
     st.divider()
-    st.subheader("Supprimer une référence")
+    st.subheader("Delete a reference")
     names = list_references()
     if not names:
         return
-    doomed = st.selectbox("Référence à supprimer", names)
-    if st.button("Supprimer", type="primary"):
+    doomed = st.selectbox("Reference to delete", names)
+    if st.button("Delete", type="primary"):
         delete_reference(doomed)
         st.rerun()
-    if st.button("Tout supprimer"):
+    if st.button("Delete all"):
         for name in names:
             delete_reference(name)
         st.rerun()
@@ -329,10 +326,10 @@ def record_page() -> None:
 
 def progress_page() -> None:
     """Render the progression page."""
-    st.header("Progression")
+    st.header("Progress")
     scores = st.session_state.get("scores", {})
     if not scores:
-        st.info("Pas encore de score. Va sur la page S'exercer pour commencer.")
+        st.info("No score yet. Go to the Practice page to get started.")
         return
     figure = go.Figure()
     for name, values in scores.items():
@@ -346,13 +343,13 @@ def progress_page() -> None:
         )
     figure.update_layout(
         yaxis={"title": "Score", "range": [0, 100]},
-        xaxis={"title": "Tentative"},
-        legend_title="Signe",
+        xaxis={"title": "Attempt"},
+        legend_title="Sign",
     )
     st.plotly_chart(figure)
     columns = st.columns(len(scores))
     for column, (name, values) in zip(columns, scores.items(), strict=True):
-        column.metric(name, f"Meilleur score : {max(values)}")
+        column.metric(name, f"Best score: {max(values)}")
 
 
 def main() -> None:
@@ -360,12 +357,12 @@ def main() -> None:
     with Image.open(PATH_LOGO) as logo:
         st.set_page_config(page_title="SignPy", layout="wide", page_icon=logo)
         st.sidebar.image(logo, caption="SignPy", width=150)
-    st.sidebar.info("Enregistre des signes, exerce-toi, suis ta progression.")
+    st.sidebar.info("Record signs, practice, track your progress.")
     page = st.navigation(
         [
-            st.Page(practice_page, title="S'exercer", icon="🎯", default=True),
-            st.Page(record_page, title="Références", icon="🎬"),
-            st.Page(progress_page, title="Progression", icon="📈"),
+            st.Page(practice_page, title="Practice", default=True),
+            st.Page(record_page, title="References"),
+            st.Page(progress_page, title="Progress"),
         ],
         position="top",
     )

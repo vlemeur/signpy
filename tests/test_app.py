@@ -64,10 +64,10 @@ def test_practice_page_without_references(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(references_module, "PATH_REFERENCES", tmp_path)
     app = AppTest.from_file(str(APP)).run(timeout=30)
     assert not app.exception
-    assert app.header[0].value == "S'exercer"
+    assert app.header[0].value == "Practice"
     assert app.info[0].value == (
-        "Aucune référence enregistrée pour l'instant. Ouvre l'onglet Références "
-        "en haut de l'écran, enregistre un signe face à la caméra, puis reviens ici."
+        "No reference recorded yet. Open the References tab at the top of the "
+        "screen, record a sign in front of the camera, then come back here."
     )
 
 
@@ -76,7 +76,7 @@ def test_record_page() -> None:
         timeout=30
     )
     assert not app.exception
-    assert app.header[0].value == "Références"
+    assert app.header[0].value == "References"
 
 
 def test_progress_page_without_scores() -> None:
@@ -84,8 +84,8 @@ def test_progress_page_without_scores() -> None:
         timeout=30
     )
     assert not app.exception
-    assert app.header[0].value == "Progression"
-    assert app.info[0].value == "Pas encore de score. Va sur la page S'exercer pour commencer."
+    assert app.header[0].value == "Progress"
+    assert app.info[0].value == "No score yet. Go to the Practice page to get started."
 
 
 def test_progress_page_with_scores() -> None:
@@ -94,7 +94,7 @@ def test_progress_page_with_scores() -> None:
     app.run(timeout=30)
     assert not app.exception
     assert len(app.metric) == 2
-    assert app.metric[0].value == "Meilleur score : 70"
+    assert app.metric[0].value == "Best score: 70"
 
 
 def test_practice_page_scores_a_capture(tmp_path, monkeypatch) -> None:
@@ -122,11 +122,11 @@ def test_record_page_stores_a_capture(tmp_path, monkeypatch) -> None:
     app = AppTest.from_string("from signpy.signstream import record_page\nrecord_page()")
     app.run(timeout=30)
     assert not app.exception
-    assert app.warning[0].value == "Donne un nom au signe avant d'enregistrer."
+    assert app.warning[0].value == "Give the sign a name before recording."
 
     state["payload"] = _capture_payload(capture_id=4)
     app.text_input[0].set_value("B").run(timeout=30)
-    assert app.success[0].value == "Référence 'B' enregistrée."
+    assert app.success[0].value == "Reference 'B' saved."
     reference = load_reference("B")
     assert reference is not None
     assert reference.kind == REFERENCE_STATIC
@@ -142,14 +142,14 @@ def test_record_page_video_mode_imports_a_capture(tmp_path, monkeypatch) -> None
     app.radio(key="record-mode").set_value(signstream.IMPORT_MODE_VIDEO).run(timeout=30)
     assert not app.exception
     assert len(app.file_uploader) == 1
-    assert app.info[0].value.startswith("Choisis un court clip vidéo")
+    assert app.info[0].value.startswith("Choose a short video clip")
 
     state = {"payload": _capture_payload(capture_id=7)}
     monkeypatch.setattr(signstream, "sign_capture", lambda key, **args: state["payload"])
     app.text_input[0].set_value("B").run(timeout=30)
     app.file_uploader[0].set_value(("clip.mp4", b"fake video bytes", "video/mp4")).run(timeout=30)
     assert not app.exception
-    assert app.success[0].value == "Référence 'B' importée depuis la vidéo."
+    assert app.success[0].value == "Reference 'B' imported from the video."
     reference = load_reference("B")
     assert reference is not None
     assert reference.kind == REFERENCE_STATIC
@@ -183,17 +183,17 @@ def test_record_page_images_mode_saves_references(tmp_path, monkeypatch) -> None
     app.run(timeout=30)
     app.radio(key="record-mode").set_value(signstream.IMPORT_MODE_IMAGES).run(timeout=30)
     assert not app.exception
-    assert app.info[0].value.startswith("Charge l'alphabet dactylologique LSF fourni")
+    assert app.info[0].value.startswith("Load the bundled LSF manual alphabet")
 
     app.button[0].set_value(True).run(timeout=30)
     assert not app.exception
-    assert "2 image(s) chargée(s)" in app.caption[-1].value
+    assert "2 image(s) loaded" in app.caption[-1].value
 
     state["payload"] = _image_batch_payload()
     app.run(timeout=30)
     assert not app.exception
-    assert app.success[0].value == "1 référence(s) importée(s) depuis les images."
-    assert app.warning[0].value == "Aucune main détectée dans : C"
+    assert app.success[0].value == "1 reference(s) imported from the images."
+    assert app.warning[0].value == "No hand detected in: C"
     reference = load_reference("A")
     assert reference is not None
     assert reference.kind == REFERENCE_STATIC

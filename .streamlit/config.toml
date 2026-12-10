@@ -1,14 +1,93 @@
-# File name and location set from documentation recommendations
-# https://docs.streamlit.io/library/advanced-features/configuration#set-configuration-options
-
-[theme]
-base="light"
-primaryColor="#1089FF"
-#textColor="#142433"
+# SignPy — cyberpunk theme, following
+# https://github.com/vlemeur/music-workbench (itself inspired by the
+# "cyberpunk" theme from jmedia65/awesome-streamlit-themes).
+# Dark and light variants are both defined ([theme.dark] / [theme.light]) so
+# viewers can switch via the app menu (Settings > Appearance: System / Light /
+# Dark); "System" follows the OS preference.
 
 [server]
-runOnSave=true
+runOnSave = true
+# Required to serve the custom fonts below from the static folder.
+enableStaticServing = true
 
 [browser]
 # Remove telemetry, enabled by default
-gatherUsageStats=false
+gatherUsageStats = false
+
+# Custom fonts served from signpy/static/fonts/, URL prefix is /app/static.
+# Both fonts are OFL-licensed — see signpy/static/fonts/OFL-*.txt.
+[[theme.fontFaces]]
+family = "Orbitron"
+url = "app/static/fonts/Orbitron-Regular.ttf"
+style = "normal"
+weight = 400
+
+[[theme.fontFaces]]
+family = "Orbitron"
+url = "app/static/fonts/Orbitron-Medium.ttf"
+style = "normal"
+weight = 500
+
+[[theme.fontFaces]]
+family = "Orbitron"
+url = "app/static/fonts/Orbitron-SemiBold.ttf"
+style = "normal"
+weight = 600
+
+[[theme.fontFaces]]
+family = "Orbitron"
+url = "app/static/fonts/Orbitron-Bold.ttf"
+style = "normal"
+weight = 700
+
+[[theme.fontFaces]]
+family = "Orbitron"
+url = "app/static/fonts/Orbitron-ExtraBold.ttf"
+style = "normal"
+weight = 800
+
+[[theme.fontFaces]]
+family = "SourceCodePro"
+url = "app/static/fonts/SourceCodePro-Regular.ttf"
+style = "normal"
+weight = 400
+
+[[theme.fontFaces]]
+family = "SourceCodePro"
+url = "app/static/fonts/SourceCodePro-Bold.ttf"
+style = "normal"
+weight = 700
+
+[theme]
+# Shared cyberpunk accents — apply in both light and dark mode.
+primaryColor = "#ff0080"             # hot pink/magenta — classic synthwave
+linkColor = "#ff0080"
+borderColor = "#ff6b00"              # electric orange borders
+showWidgetBorder = true
+baseRadius = "0.2rem"                # sharp, angular corners — very 80s
+font = "Orbitron"                    # futuristic sci-fi body text
+headingFont = "Orbitron"
+codeFont = "SourceCodePro"           # monospace, hacker-terminal feel
+showSidebarBorder = true
+
+# Dark mode — the original cyberpunk palette (synthwave).
+[theme.dark]
+backgroundColor = "#0a0a0f"          # deep dark purple-black
+secondaryBackgroundColor = "#1a1a2e" # dark navy with purple tint
+textColor = "#e3e657"                # neon yellow-green — retro terminal
+codeBackgroundColor = "#16213e"      # dark blue-purple code blocks
+
+[theme.dark.sidebar]
+backgroundColor = "#16213e"          # darker blue-purple
+secondaryBackgroundColor = "#1a1a2e"
+
+# Light mode — same neon accents on a light lavender background.
+[theme.light]
+backgroundColor = "#f4f0fb"
+secondaryBackgroundColor = "#ffffff"
+textColor = "#1a1a2e"                # deep navy text
+codeBackgroundColor = "#e7ddf7"
+
+[theme.light.sidebar]
+backgroundColor = "#e7ddf7"
+secondaryBackgroundColor = "#f4f0fb"

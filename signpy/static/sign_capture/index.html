@@ -1,19 +1,19 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="en">
 <head>
   <meta charset="utf-8" />
   <title>SignPy - Capture</title>
   <style>
     body { margin: 0; font-family: "Source Sans Pro", sans-serif; background: transparent; }
-    #stage, #import-stage { position: relative; width: 640px; background: #0e1117;
+    #stage, #import-stage { position: relative; width: 640px; background: #0a0a0f;
                             border-radius: 8px; overflow: hidden; }
     #stage { height: 480px; }
     #video, #overlay { position: absolute; top: 0; left: 0; width: 640px; height: 480px; transform: scaleX(-1); }
     #import-video { display: block; width: 640px; }
     #import-overlay { position: absolute; top: 0; left: 0; width: 640px; pointer-events: none; }
-    #status { color: #ddd; font-size: 14px; margin: 8px 0; min-height: 20px; }
+    #status { color: #e3e657; font-size: 14px; margin: 8px 0; min-height: 20px; }
     button { margin: 8px 8px 0 0; padding: 6px 14px; border: none; border-radius: 6px;
-             background: #ff4b4b; color: white; font-size: 14px; cursor: pointer; }
+             background: #ff0080; color: white; font-size: 14px; cursor: pointer; }
     button:disabled { background: #555; cursor: default; }
   </style>
 </head>
@@ -26,10 +26,10 @@
     <video id="import-video" controls muted playsinline></video>
     <canvas id="import-overlay" width="640" height="480"></canvas>
   </div>
-  <div id="status">Camera inactive. Click on "Activer la camera".</div>
-  <button id="start">Activer la camera</button>
-  <button id="evaluate" disabled>Evaluer</button>
-  <button id="analyze" style="display: none;">Analyser la video</button>
+  <div id="status">Camera off. Click on "Enable camera".</div>
+  <button id="start">Enable camera</button>
+  <button id="evaluate" disabled>Evaluate</button>
+  <button id="analyze" style="display: none;">Analyze video</button>
 
   <script>
     // Streamlit handshake: keep in a classic script so the component frame is
@@ -53,18 +53,18 @@
       document.getElementById("analyze").style.display = importMode ? "inline-block" : "none";
       document.getElementById("import-video").style.display = hasImages ? "none" : "block";
       document.getElementById("analyze").textContent = hasImages
-        ? "Analyser les images"
-        : "Analyser la video";
+        ? "Analyze images"
+        : "Analyze video";
       if (importMode && !hasImages) {
         const importVideo = document.getElementById("import-video");
         if (componentArgs.video_url && importVideo.src !== componentArgs.video_url) {
           importVideo.src = componentArgs.video_url;
         }
-        document.getElementById("status").textContent = "Video loaded. Click on \"Analyser la video\".";
+        document.getElementById("status").textContent = "Video loaded. Click on \"Analyze video\".";
       }
       if (hasImages) {
         document.getElementById("status").textContent =
-          componentArgs.image_urls.length + " image(s) prete(s). Clique sur Analyser les images.";
+          componentArgs.image_urls.length + " image(s) ready. Click Analyze images.";
       }
     }
     window.addEventListener("message", function (event) {
@@ -236,8 +236,8 @@
     function draw(result, canvasContext, canvas) {
       canvasContext.clearRect(0, 0, canvas.width, canvas.height);
       const hands = result.landmarks || [];
-      canvasContext.fillStyle = "#00ff88";
-      canvasContext.strokeStyle = "#00ff88";
+      canvasContext.fillStyle = "#e3e657";
+      canvasContext.strokeStyle = "#e3e657";
       for (const landmarks of hands) {
         for (const [start, end] of HAND_CONNECTIONS) {
           const a = landmarks[start];
@@ -320,7 +320,7 @@
         const result = landmarker.detectForVideo(importVideo, performance.now());
         bufferFrame(result);
         draw(result, importContext, importOverlay);
-        statusEl.textContent = "Analyse: " + (index + 1) + "/" + frameTotal + " frames";
+        statusEl.textContent = "Analyzing: " + (index + 1) + "/" + frameTotal + " frames";
       }
       importVideo.pause();
       captureId += 1;
@@ -339,7 +339,7 @@
       return new Promise(function (resolve, reject) {
         const image = new Image();
         image.onload = function () { resolve(image); };
-        image.onerror = function () { reject(new Error("image illisible")); };
+        image.onerror = function () { reject(new Error("unreadable image")); };
         image.src = dataUrl;
       });
     }
@@ -347,7 +347,7 @@
     async function analyzeImages() {
       const entries = componentArgs.image_urls || [];
       if (entries.length === 0) {
-        statusEl.textContent = "Aucune image fournie.";
+        statusEl.textContent = "No image provided.";
         return;
       }
       analyzing = true;
@@ -386,12 +386,12 @@
         } catch (error) {
           images.push({ name: entry.name, hands: [] });
         }
-        statusEl.textContent = "Analyse: " + (index + 1) + "/" + entries.length +
-          " (" + detected.length + " mains detectees)";
+        statusEl.textContent = "Analyzing: " + (index + 1) + "/" + entries.length +
+          " (" + detected.length + " hands detected)";
       }
       captureId += 1;
-      statusEl.textContent = "Analyse terminee: " + detected.length + "/" + entries.length +
-        " images avec main detectee.";
+      statusEl.textContent = "Analysis complete: " + detected.length + "/" + entries.length +
+        " images with a hand detected.";
       setValue({ status: "image_batch", captureId: captureId, images: images });
       analyzing = false;
       analyzeBtn.disabled = false;
