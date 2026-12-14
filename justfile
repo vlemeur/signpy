@@ -43,7 +43,7 @@ all:
 
 # Run the Streamlit application
 run:
-    uv run --locked streamlit run signpy/signstream.py
+    uv run --locked streamlit run signpy/app/signstream.py
 
 # Build the wheel and source distribution
 build:

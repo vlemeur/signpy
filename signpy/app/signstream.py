@@ -9,17 +9,17 @@ import plotly.graph_objects as go
 import streamlit as st
 from PIL import Image
 
-from signpy.capture import sign_capture
-from signpy.constants import REFERENCE_DYNAMIC, REFERENCE_KINDS, REFERENCE_STATIC
-from signpy.paths import PATH_LOGO, PATH_LSF_ALPHABET
-from signpy.references import (
+from signpy.app.capture import sign_capture
+from signpy.app.paths import PATH_LOGO, PATH_LSF_ALPHABET
+from signpy.landmarks.constants import REFERENCE_DYNAMIC, REFERENCE_KINDS, REFERENCE_STATIC
+from signpy.landmarks.references import (
     Reference,
     delete_reference,
     list_references,
     load_reference,
     save_reference,
 )
-from signpy.scoring import (
+from signpy.landmarks.scoring import (
     HAND_CONNECTIONS,
     MAX_DYNAMIC_FRAMES,
     evaluate_dynamic,

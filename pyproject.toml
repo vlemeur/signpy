@@ -21,6 +21,15 @@ dependencies = [
 [project.urls]
 Homepage = "https://github.com/vlemeur/signpy"
 
+# User-run collection pipeline only — never installed by CI (`uv sync` skips
+# extras), used via `uv run --locked --extra collect ...`.
+[project.optional-dependencies]
+collect = [
+    "mediapipe>=0.10.14,<1",
+    "opencv-python-headless>=4.10,<5",
+    "yt-dlp>=2025.1.1,<2026",
+]
+
 [dependency-groups]
 dev = [
     "prek>=0.5.10",
@@ -73,7 +82,7 @@ testpaths = ["tests"]
 [tool.coverage.run]
 branch = true
 source = ["signpy"]
-omit = ["signpy/plot_params.py"]
+omit = ["signpy/app/plot_params.py"]
 
 [tool.coverage.report]
 show_missing = true

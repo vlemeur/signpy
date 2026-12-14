@@ -4,17 +4,47 @@ Reference
 Application
 -----------
 
-.. automodule:: signpy.signstream
+.. automodule:: signpy.app.signstream
    :members:
 
-Paths
------
-
-.. automodule:: signpy.paths
+.. automodule:: signpy.app.paths
    :members:
 
-Plot parameters
----------------
+.. automodule:: signpy.app.plot_params
+   :members:
 
-.. automodule:: signpy.plot_params
+Landmarks
+---------
+
+.. automodule:: signpy.landmarks.scoring
+   :members:
+
+.. automodule:: signpy.landmarks.references
+   :members:
+
+.. automodule:: signpy.landmarks.constants
+   :members:
+
+Benchmark (dactylologie)
+------------------------
+
+.. automodule:: signpy.bench.run
+   :members:
+
+.. automodule:: signpy.bench.splits
+   :members:
+
+.. automodule:: signpy.bench.dataset
+   :members:
+
+.. automodule:: signpy.bench.extract
+   :members:
+
+.. automodule:: signpy.bench.metrics
+   :members:
+
+.. automodule:: signpy.bench.models
+   :members:
+
+.. automodule:: signpy.bench.synth
    :members:

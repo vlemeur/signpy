@@ -3,11 +3,11 @@
 import numpy as np
 import pytest
 
-from signpy import references as references_module
-from signpy import scoring
-from signpy.constants import REFERENCE_DYNAMIC, REFERENCE_STATIC
-from signpy.references import Reference
-from signpy.scoring import (
+from signpy.landmarks import references as references_module
+from signpy.landmarks import scoring
+from signpy.landmarks.constants import REFERENCE_DYNAMIC, REFERENCE_STATIC
+from signpy.landmarks.references import Reference
+from signpy.landmarks.scoring import (
     HAND_LANDMARKS,
     MAX_DISTANCE,
     dtw_distance,
