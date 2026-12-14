@@ -13,8 +13,8 @@ and dynamic movements.
 
 A benchmark pipeline for the LSF alphabet (dactylologie) is now in place:
 frozen signer-level splits (`signpy/bench/splits.py`), a MediaPipe Hand Landmarker
-extraction pipeline (Tasks API, hands only, `signpy/bench/extract.py`), numpy
-baselines M0–M3 (`signpy/bench/models.py`) and a bench runner with a
+extraction pipeline (Tasks API, hands only, `signpy/bench/extract.py`), baselines
+M0–M3 (`signpy/bench/models.py`, metrics via scikit-learn/jiwer) and a bench runner with a
 test-scored-once guard (`signpy/bench/run.py`), see `reports/`; the local protocol
 note lives in `data/decisions.md` (local, not committed). The data collection is a manual step (`scripts/`), so no model
 has been evaluated on real held-out data yet — the numbers in

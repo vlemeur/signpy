@@ -1,16 +1,17 @@
 """Benchmark models for the LSF fingerspelling (dactylologie) alphabet.
 
-M0 chance, M1 nearest-reference, M2 MLP on a single frame, M3 GRU over the
-video sequence (handles the moving letters J and Z). Everything is pure
-numpy so the test suite stays offline and fast; no heavy dependency enters
-the lock. M4 (CTC over spelled words) is deliberately not implemented here:
-it is gated on the single test scoring of M0-M3.
+M0 chance, M1 nearest-reference, M2 MLP on a single frame (scikit-learn
+MLPClassifier), M3 GRU over the video sequence (pure numpy — scikit-learn has
+no recurrent model — handles the moving letters J and Z). M4 (CTC over spelled
+words) is deliberately not implemented here: it is gated on the single test
+scoring of M0-M3.
 """
 
 from collections.abc import Sequence
 from typing import Protocol
 
 import numpy as np
+from sklearn.neural_network import MLPClassifier
 
 from signpy.bench.dataset import NUM_CLASSES
 from signpy.landmarks.scoring import HAND_LANDMARKS
@@ -114,7 +115,7 @@ class NearestReferenceModel:
 
 
 class MLPModel:
-    """M2: one hidden ReLU layer over a single frame, softmax over 26 letters."""
+    """M2: scikit-learn MLP over a single frame, majority vote over the sequence."""
 
     name = "M2"
 
@@ -126,51 +127,23 @@ class MLPModel:
         lr: float = 1e-3,
         seed: int = 0,
     ) -> None:
-        self.hidden = hidden
-        self.epochs = epochs
-        self.batch_size = batch_size
-        self.lr = lr
-        self.rng = np.random.default_rng(seed)
-        scale = 1.0 / np.sqrt(INPUT_SIZE)
-        self.params = {
-            "W1": self.rng.normal(size=(INPUT_SIZE, hidden)) * scale,
-            "b1": np.zeros(hidden),
-            "W2": self.rng.normal(size=(hidden, NUM_CLASSES)) * np.sqrt(1.0 / hidden),
-            "b2": np.zeros(NUM_CLASSES),
-        }
-
-    def _forward(self, batch: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        hidden_pre = batch @ self.params["W1"] + self.params["b1"]
-        hidden_act = np.maximum(hidden_pre, 0.0)
-        logits = hidden_act @ self.params["W2"] + self.params["b2"]
-        return hidden_act, logits
+        self.classifier = MLPClassifier(
+            hidden_layer_sizes=(hidden,),
+            max_iter=epochs,
+            batch_size=batch_size,
+            learning_rate_init=lr,
+            random_state=seed,
+        )
 
     def fit(self, sequences: list[np.ndarray], labels: list[int]) -> None:
         frames = np.array([flatten(frame) for sequence in sequences for frame in sequence])
         targets = np.array(
             [label for sequence, label in zip(sequences, labels, strict=True) for _ in sequence]
         )
-        optimizer = _Adam(self.params, lr=self.lr)
-        for _ in range(self.epochs):
-            order = self.rng.permutation(len(frames))
-            for start in range(0, len(frames), self.batch_size):
-                batch_index = order[start : start + self.batch_size]
-                batch, target = frames[batch_index], targets[batch_index]
-                hidden_act, logits = self._forward(batch)
-                probs = _softmax(logits)
-                probs[np.arange(len(target)), target] -= 1.0
-                probs /= len(target)
-                grads = {
-                    "W2": hidden_act.T @ probs,
-                    "b2": probs.sum(axis=0),
-                    "W1": batch.T @ (probs @ self.params["W2"].T * (hidden_act > 0)),
-                    "b1": (probs @ self.params["W2"].T * (hidden_act > 0)).sum(axis=0),
-                }
-                optimizer.step(grads)
+        self.classifier.fit(frames, targets)
 
     def _predict_frame(self, frame: np.ndarray) -> int:
-        _, logits = self._forward(flatten(frame)[None, :])
-        return int(logits.argmax())
+        return int(self.classifier.predict(flatten(frame)[None, :])[0])
 
     def predict(self, sequence: np.ndarray) -> int:
         return _majority_vote([self._predict_frame(frame) for frame in sequence])
