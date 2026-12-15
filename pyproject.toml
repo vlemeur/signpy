@@ -23,13 +23,12 @@ dependencies = [
 [project.urls]
 Homepage = "https://github.com/vlemeur/signpy"
 
-# User-run collection pipeline only — never installed by CI (`uv sync` skips
-# extras), used via `uv run --locked --extra collect ...`.
+# User-run extraction pipeline only — never installed by CI (`uv sync` skips
+# extras), used via `uv run --locked --extra extract ...`.
 [project.optional-dependencies]
-collect = [
+extract = [
     "mediapipe>=0.10.14,<1",
     "opencv-python-headless>=4.10,<5",
-    "yt-dlp>=2025.1.1,<2026",
 ]
 
 [dependency-groups]

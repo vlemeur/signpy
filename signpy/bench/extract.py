@@ -6,10 +6,13 @@ face, no body, no image is kept — just 21 landmark coordinates per frame.
 
 ``mediapipe`` and ``cv2`` are imported lazily inside the functions that need
 them, so importing this module (and running the test suite) works without
-them. Collection is a user-run step: install the ``collect`` extra and
+them. Collection is a user-run step: install the ``extract`` extra and
 call :func:`extract_video_file`.
 """
 
+import os
+import shutil
+import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
@@ -22,7 +25,31 @@ DEFAULT_MODEL_URL = (
     "https://storage.googleapis.com/mediapipe-models/hand_landmarker/"
     "hand_landmarker/float16/1/hand_landmarker.task"
 )
+DEFAULT_MODEL_PATH = Path("data") / "hand_landmarker.task"
+MIN_MODEL_SIZE = 1_000_000
 MIN_HAND_SCORE = 0.5
+
+
+def ensure_model(path: str | Path | None = None) -> Path:
+    """Return the local path of the hand landmarker model, downloading it once.
+
+    ``path`` defaults to ``$MP_MODEL_PATH`` or ``data/hand_landmarker.task``;
+    the download URL can be overridden with ``$MP_MODEL_URL``. A file larger
+    than ``MIN_MODEL_SIZE`` is assumed valid and not re-downloaded.
+    """
+    target = Path(path) if path else Path(os.environ.get("MP_MODEL_PATH", DEFAULT_MODEL_PATH))
+    if target.exists() and target.stat().st_size > MIN_MODEL_SIZE:
+        return target
+    url = os.environ.get("MP_MODEL_URL", DEFAULT_MODEL_URL)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    print(f"downloading MediaPipe hand landmarker model:\n  {url}\n  -> {target}")
+    with urllib.request.urlopen(url) as response, target.open("wb") as out:
+        shutil.copyfileobj(response, out)
+    if target.stat().st_size <= MIN_MODEL_SIZE:
+        target.unlink(missing_ok=True)
+        msg = f"Downloaded model at {target} is too small — check MP_MODEL_URL."
+        raise ValueError(msg)
+    return target
 
 
 class _Landmarker(Protocol):
@@ -53,17 +80,19 @@ class ExtractionResult:
 
 
 def make_hand_landmarker(model_path: str | Path | None = None) -> _Landmarker:
-    """Create a Hand Landmarker from the Tasks API with the bundled model.
+    """Create a Hand Landmarker from the Tasks API.
 
-    ``mediapipe`` is imported here so the rest of the package stays usable
-    without the ``collect`` extra installed.
+    Without ``model_path``, the model is downloaded once to
+    ``data/hand_landmarker.task`` via :func:`ensure_model`. ``mediapipe`` is
+    imported here so the rest of the package stays usable without the
+    ``extract`` extra installed.
     """
     from mediapipe.tasks import python as mp_python  # ty: ignore[import-not-found]
     from mediapipe.tasks.python import vision  # ty: ignore[import-not-found]
 
-    base_options = mp_python.BaseOptions(
-        model_asset_path=str(model_path) if model_path else DEFAULT_MODEL_URL
-    )
+    if model_path is None:
+        model_path = ensure_model()
+    base_options = mp_python.BaseOptions(model_asset_path=str(model_path))
     options = vision.HandLandmarkerOptions(
         base_options=base_options,
         running_mode=vision.RunningMode.VIDEO,
@@ -144,8 +173,18 @@ def _as_mp_image(frame: np.ndarray) -> Any:
     return mp.Image(image_format=mp.ImageFormat.SRGB, data=frame)
 
 
-def read_video_frames(video_path: str | Path, max_frames: int | None = None) -> list[np.ndarray]:
-    """Decode a video file into RGB uint8 frames (``cv2`` imported lazily)."""
+MAX_FRAME_WIDTH = 640
+
+
+def read_video_frames(
+    video_path: str | Path, max_frames: int | None = None, max_width: int = MAX_FRAME_WIDTH
+) -> list[np.ndarray]:
+    """Decode a video file into RGB uint8 frames (``cv2`` imported lazily).
+
+    Frames wider than ``max_width`` are downscaled: hand-landmark detection
+    does not need full HD, and CPU inference is much faster on smaller
+    frames.
+    """
     import cv2  # ty: ignore[import-not-found]
 
     capture = cv2.VideoCapture(str(video_path))
@@ -157,7 +196,11 @@ def read_video_frames(video_path: str | Path, max_frames: int | None = None) -> 
         ok, bgr = capture.read()
         if not ok:
             break
-        frames.append(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB))
+        rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+        if rgb.shape[1] > max_width:
+            height = round(rgb.shape[0] * max_width / rgb.shape[1])
+            rgb = cv2.resize(rgb, (max_width, height), interpolation=cv2.INTER_AREA)
+        frames.append(rgb)
     capture.release()
     return frames
 

@@ -55,8 +55,8 @@ def evaluate_model(
 ) -> BenchResult:
     """Score a fitted model on samples; every number is labeled bench + split."""
     y_true = [sample.label for sample in samples]
-    y_pred = [model.predict(sample.normalized()) for sample in samples]
-    sequences = [sample.normalized() for sample in samples]
+    y_pred = [model.predict(sample.plain()) for sample in samples]
+    sequences = [sample.plain() for sample in samples]
     return BenchResult(
         bench=bench,
         split=split,
@@ -129,7 +129,7 @@ def score_split(
     for name in model_names:
         if split == SPLIT_TEST:
             assert_test_not_scored(root, fingerprint, name, force_test)
-    train_sequences = [sample.normalized() for sample in train]
+    train_sequences = [sample.plain() for sample in train]
     train_labels = [sample.label for sample in train]
     results = []
     for name in model_names:

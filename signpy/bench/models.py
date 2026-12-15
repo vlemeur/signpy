@@ -121,8 +121,8 @@ class MLPModel:
 
     def __init__(
         self,
-        hidden: int = 64,
-        epochs: int = 40,
+        hidden: int = 128,
+        epochs: int = 60,
         batch_size: int = 32,
         lr: float = 1e-3,
         seed: int = 0,

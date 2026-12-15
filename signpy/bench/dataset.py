@@ -13,7 +13,7 @@ from pathlib import Path
 import numpy as np
 
 from signpy.bench.splits import SPLITS, normalize_signer, split_for_signer
-from signpy.landmarks.scoring import normalize_frames
+from signpy.landmarks.scoring import normalize_frames, normalize_hand_plain
 
 LETTERS = tuple("ABCDEFGHIJKLMNOPQRSTUVWXYZ")
 NUM_CLASSES = len(LETTERS)
@@ -41,6 +41,10 @@ class Sample:
     def normalized(self) -> np.ndarray:
         """Return the normalized frames, shape ``(n_frames, 21, 3)``."""
         return normalize_frames([frame for frame in self.frames])
+
+    def plain(self) -> np.ndarray:
+        """Return wrist-relative scale-normalized frames (benchmark features)."""
+        return np.array([normalize_hand_plain(frame) for frame in self.frames])
 
 
 def letter_is_valid(letter: str) -> bool:

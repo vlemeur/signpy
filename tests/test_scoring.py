@@ -235,3 +235,17 @@ def test_hand_from_frame_extracts_first_hand() -> None:
     extracted = scoring.hand_from_frame(frame)
     assert extracted is not None
     np.testing.assert_allclose(extracted, hand)
+
+
+def test_normalize_hand_plain_is_translation_and_scale_invariant_without_rotation() -> None:
+    from signpy.landmarks.scoring import normalize_hand_plain
+
+    hand = _fake_hand()
+    shifted = (hand + np.array([3.0, -2.0, 0.5])) * 2.5
+    np.testing.assert_allclose(normalize_hand_plain(hand), normalize_hand_plain(shifted))
+    angle = np.deg2rad(35.0)
+    rotation = np.array([[np.cos(angle), -np.sin(angle)], [np.sin(angle), np.cos(angle)]])
+    rotated = hand.copy()
+    rotated[:, :2] = rotated[:, :2] @ rotation.T
+    # rotation is NOT removed, unlike normalize_hand
+    assert not np.allclose(normalize_hand_plain(hand), normalize_hand_plain(rotated))

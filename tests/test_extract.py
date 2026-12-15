@@ -7,8 +7,10 @@ import pytest
 
 from signpy.bench.extract import (
     MIN_HAND_SCORE,
+    MIN_MODEL_SIZE,
     ExtractionResult,
     _landmarks_of,
+    ensure_model,
     extract_frames,
 )
 from signpy.landmarks.scoring import HAND_LANDMARKS
@@ -97,6 +99,24 @@ def test_rejection_rate_of_a_clean_video() -> None:
         frame_indexes=np.arange(10),
     )
     assert outcome.rejection_rate == 0.0
+
+
+def test_ensure_model_keeps_valid_existing_file(tmp_path, monkeypatch) -> None:
+    model = tmp_path / "hand_landmarker.task"
+    model.write_bytes(b"x" * (MIN_MODEL_SIZE + 1))
+    monkeypatch.setenv("MP_MODEL_PATH", str(model))
+    monkeypatch.setenv("MP_MODEL_URL", "file:///nonexistent")
+    assert ensure_model() == model
+
+
+def test_ensure_model_rejects_a_too_small_download(tmp_path, monkeypatch) -> None:
+    source = tmp_path / "small.task"
+    source.write_bytes(b"tiny")
+    target = tmp_path / "out.task"
+    monkeypatch.setenv("MP_MODEL_URL", source.as_uri())
+    with pytest.raises(ValueError, match="too small"):
+        ensure_model(target)
+    assert not target.exists()
 
 
 def test_extract_requires_a_real_video_file(tmp_path) -> None:
