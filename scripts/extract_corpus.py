@@ -2,18 +2,20 @@
 """Extract hand landmarks from manually downloaded videos into the dataset cache.
 
 User-run step (needs the ``extract`` extra: mediapipe + opencv). Vincent
-downloads the videos by hand (browser) and drops them in ``data/videos/``,
-named ``<video_id>.mp4`` — the video_id is the YouTube id from
-``data/urls.txt``. For each video, this script runs the MediaPipe Hand
-Landmarker (Tasks API, hands only), writes ``data/landmarks/*.npz`` and the
+downloads the videos by hand (browser) and drops them in ``data/videos/``.
+Every letter of every video is annotated by hand in ``data/annotations.csv``
+(``video_id,letter,start_s,end_s``, seconds): this script cuts each video into
+its 26 annotated letter clips, runs the MediaPipe Hand Landmarker (Tasks API,
+hands only) on the frames, and writes ``data/landmarks/*.npz`` plus
 ``data/manifest.csv``. Frames rejected by the quality audit (no hand, low
-confidence) are counted in ``data/audit.csv``.
+confidence) are counted in ``data/audit.csv``. Videos whose annotations are
+incomplete are skipped, so ``annotations.csv`` can be filled progressively.
 
 Inputs:
-- ``data/videos/<video_id>.mp4`` — the manually downloaded videos;
-- ``data/labels.csv`` — ``video_id,letter,channel`` (letter A-Z, or the
-  special label ``ALPHABET`` = one person signing A to Z in order, segmented
-  into 26 letter clips automatically; ``channel`` = signer name for splits);
+- ``data/videos/*.mp4`` — the manually downloaded videos;
+- ``data/files.csv`` — ``file,video_id`` mapping of the downloaded filenames;
+- ``data/annotations.csv`` — manual per-letter time intervals (seconds);
+- ``data/labels.csv`` — ``video_id,channel`` (channel = signer name, used for splits);
 - ``data/urls.txt`` — source URLs, used only to fill ``source_url``.
 
 Usage::
@@ -32,9 +34,8 @@ from pathlib import Path
 
 import numpy as np
 
-from signpy.bench.dataset import MANIFEST_COLUMNS, write_manifest
+from signpy.bench.dataset import LETTERS, MANIFEST_COLUMNS, letter_is_valid, write_manifest
 from signpy.bench.extract import extract_video_file
-from signpy.bench.segment import ALPHABET_LABEL, segment_alphabet_video
 from signpy.bench.splits import normalize_signer
 
 DATA = Path("data")
@@ -63,17 +64,42 @@ def load_urls(path: Path) -> dict[str, str]:
     return urls
 
 
-def load_labels(path: Path) -> dict[str, tuple[str, str]]:
-    """Return ``video_id -> (letter, channel)``.
-
-    The special letter ``ALPHABET`` means the video shows one person signing
-    A to Z in order: it is segmented into 26 letter clips automatically.
-    """
+def load_channels(path: Path) -> dict[str, str]:
+    """Return ``video_id -> channel`` (signer name) from ``data/labels.csv``."""
     with path.open(newline="", encoding="utf-8") as stream:
-        return {
-            row["video_id"]: (row["letter"].strip().upper(), row["channel"].strip())
-            for row in csv.DictReader(stream)
-        }
+        return {row["video_id"]: row["channel"].strip() for row in csv.DictReader(stream)}
+
+
+def load_annotations(path: Path) -> dict[str, dict[str, tuple[float, float]]]:
+    """Return ``video_id -> {letter: (start_s, end_s)}`` from ``data/annotations.csv``.
+
+    Rows with an empty timestamp are ignored (annotation in progress).
+    """
+    annotations: dict[str, dict[str, tuple[float, float]]] = {}
+    with path.open(newline="", encoding="utf-8") as stream:
+        for row in csv.DictReader(stream):
+            start, end = row["start_s"].strip(), row["end_s"].strip()
+            if not start or not end:
+                continue
+            letter = row["letter"].strip().upper()
+            if not letter_is_valid(letter):
+                msg = f"Invalid letter {letter!r} in {path}."
+                raise ValueError(msg)
+            annotations.setdefault(row["video_id"], {})[letter] = (float(start), float(end))
+    return annotations
+
+
+def annotations_complete(per_letter: dict[str, tuple[float, float]]) -> bool:
+    """True when all 26 letters A-Z have valid, ordered, non-overlapping intervals."""
+    if set(per_letter) != set(LETTERS):
+        return False
+    previous_end = 0.0
+    for letter in LETTERS:
+        start, end = per_letter[letter]
+        if not 0 <= start < end or start < previous_end:
+            return False
+        previous_end = end
+    return True
 
 
 def _nfc(text: str) -> str:
@@ -92,9 +118,22 @@ def load_file_mapping(path: Path) -> dict[str, str]:
         return {_nfc(row["file"]): row["video_id"] for row in csv.DictReader(stream)}
 
 
+def video_fps(path: Path) -> float:
+    """Return the frame rate of a video file (``cv2`` imported lazily)."""
+    import cv2  # ty: ignore[import-not-found]
+
+    capture = cv2.VideoCapture(str(path))
+    fps = capture.get(cv2.CAP_PROP_FPS)
+    capture.release()
+    if not fps or fps <= 0:
+        return 30.0
+    return fps
+
+
 def main() -> int:
-    """Extract every labeled video found in data/videos and write manifest + audit."""
-    labels = load_labels(DATA / "labels.csv")
+    """Extract every fully annotated video found in data/videos; write manifest + audit."""
+    channels = load_channels(DATA / "labels.csv")
+    annotations = load_annotations(DATA / "annotations.csv")
     urls = load_urls(DATA / "urls.txt") if (DATA / "urls.txt").exists() else {}
     landmarks = DATA / "landmarks"
     landmarks.mkdir(parents=True, exist_ok=True)
@@ -108,13 +147,19 @@ def main() -> int:
             print(f"no .mp4 files in {VIDEOS}/ — drop the downloaded videos there first")
             return 1
         file_map = load_file_mapping(DATA / "files.csv")
+        n_skipped = 0
         for video_file in video_files:
             video_id = file_map.get(_nfc(video_file.name), video_file.stem)
-            if video_id not in labels:
+            if video_id not in channels:
                 print(f"skipped: {video_file.name} (no row in data/labels.csv)")
                 continue
-            letter, channel = labels[video_id]
-            result = extract_video_file(video_file)
+            per_letter = annotations.get(video_id, {})
+            if not annotations_complete(per_letter):
+                n_skipped += 1
+                print(f"skipped: {video_file.name} (annotations.csv incomplete for {video_id})")
+                continue
+            fps = video_fps(video_file)
+            result = extract_video_file(video_file, fps=fps)
             audit.writerow(
                 [
                     video_id,
@@ -124,46 +169,33 @@ def main() -> int:
                     f"{result.rejection_rate:.3f}",
                 ]
             )
-            signer = normalize_signer(channel)
+            signer = normalize_signer(channels[video_id])
             source_url = urls.get(video_id, "")
-            if letter == ALPHABET_LABEL:
-                segmentation = segment_alphabet_video(result.frames)
-                if not segmentation.motion_aligned:
-                    print(
-                        f"warning: {video_id} segmented uniformly (no motion alignment) "
-                        "— spot-check the 26 segments by eye"
-                    )
-                for seg_letter, segment in segmentation.segments:
-                    seg_id = f"{video_id}-{seg_letter}"
-                    np.savez(landmarks / f"{seg_id}.npz", frames=segment.astype(np.float32))
-                    rows.append(
-                        {
-                            "video_id": seg_id,
-                            "signer": signer,
-                            "source_url": source_url,
-                            "letter": seg_letter,
-                            "landmarks_path": f"landmarks/{seg_id}.npz",
-                        }
-                    )
-                aligned = "motion-aligned" if segmentation.motion_aligned else "uniform"
-                print(
-                    f"extracted: {video_id} -> 26 segments A-Z "
-                    f"({result.n_frames} frames, {aligned})"
+            n_frames = result.n_frames
+            for letter in LETTERS:
+                start_s, end_s = per_letter[letter]
+                first = min(int(round(start_s * fps)), n_frames - 1)
+                last = min(max(int(round(end_s * fps)), first + 1), n_frames)
+                seg_id = f"{video_id}-{letter}"
+                np.savez(
+                    landmarks / f"{seg_id}.npz",
+                    frames=result.frames[first:last].astype(np.float32),
                 )
-                continue
-            np.savez(landmarks / f"{video_id}.npz", frames=result.frames.astype(np.float32))
-            rows.append(
-                {
-                    "video_id": video_id,
-                    "signer": signer,
-                    "source_url": source_url,
-                    "letter": letter,
-                    "landmarks_path": f"landmarks/{video_id}.npz",
-                }
-            )
-            print(f"extracted: {video_id} ({letter}, {result.n_frames} frames)")
+                rows.append(
+                    {
+                        "video_id": seg_id,
+                        "signer": signer,
+                        "source_url": source_url,
+                        "letter": letter,
+                        "landmarks_path": f"landmarks/{seg_id}.npz",
+                    }
+                )
+            print(f"extracted: {video_id} -> 26 segments A-Z ({n_frames} frames @ {fps:.2f} fps)")
     write_manifest(rows, DATA / "manifest.csv")
-    print(f"manifest written: {len(rows)} rows (columns: {', '.join(MANIFEST_COLUMNS)})")
+    print(
+        f"manifest written: {len(rows)} rows (columns: {', '.join(MANIFEST_COLUMNS)}); "
+        f"{n_skipped} video(s) skipped (incomplete annotations)"
+    )
     return 0
 
 
