@@ -79,6 +79,18 @@ class ExtractionResult:
         return 0.0 if total == 0 else (self.n_no_hand + self.n_low_confidence) / total
 
 
+def _fail_fast_telemetry() -> None:
+    """Point HTTP(S) at a dead local port so MediaPipe clearcut telemetry fails instantly.
+
+    The telemetry upload otherwise hangs on the network (observed: extraction
+    process stuck at 0% CPU for hours). Only called once the landmarker
+    model is cached locally, so the first-run model download still has a
+    working network. ``setdefault`` lets the user override the proxy.
+    """
+    for var in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"):
+        os.environ.setdefault(var, "http://127.0.0.1:9")
+
+
 def make_hand_landmarker(model_path: str | Path | None = None) -> _Landmarker:
     """Create a Hand Landmarker from the Tasks API.
 
@@ -92,6 +104,9 @@ def make_hand_landmarker(model_path: str | Path | None = None) -> _Landmarker:
 
     if model_path is None:
         model_path = ensure_model()
+    else:
+        ensure_model(model_path)
+    _fail_fast_telemetry()
     base_options = mp_python.BaseOptions(model_asset_path=str(model_path))
     options = vision.HandLandmarkerOptions(
         base_options=base_options,

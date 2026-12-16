@@ -125,3 +125,15 @@ def test_extract_requires_a_real_video_file(tmp_path) -> None:
 
     with pytest.raises(ValueError, match="Cannot open video"):
         read_video_frames(tmp_path / "missing.mp4")
+
+
+def test_fail_fast_telemetry_sets_dead_proxy(monkeypatch: pytest.MonkeyPatch) -> None:
+    import os
+
+    from signpy.bench.extract import _fail_fast_telemetry
+
+    for var in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"):
+        monkeypatch.delenv(var, raising=False)
+    _fail_fast_telemetry()
+    for var in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"):
+        assert os.environ[var] == "http://127.0.0.1:9"
