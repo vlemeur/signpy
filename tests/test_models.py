@@ -61,6 +61,7 @@ def test_nearest_reference_recovers_prototypes() -> None:
 
 
 def test_mlp_learns_above_chance_on_synthetic_data() -> None:
+    pytest.importorskip("torch")
     sequences, labels = _sequences()
     model = MLPModel(hidden=32, epochs=15, batch_size=16, seed=0)
     model.fit(sequences, labels)
@@ -68,30 +69,8 @@ def test_mlp_learns_above_chance_on_synthetic_data() -> None:
     assert correct / len(sequences) > 1.0 / 26 + 0.3
 
 
-def test_gru_gradient_check_finite_differences() -> None:
-    rng = np.random.default_rng(0)
-    model = GRUModel(hidden=3, seed=0)
-    sequence = rng.normal(size=(4, 21, 3))
-    label = 5
-    _, analytic = model._loss_and_grads(sequence, label)
-    eps = 1e-5
-    checked = 0
-    for key, param in model.params.items():
-        flat_indexes = rng.choice(param.size, size=min(3, param.size), replace=False)
-        for flat in flat_indexes:
-            original = param.flat[flat]
-            param.flat[flat] = original + eps
-            loss_up, _ = model._loss_and_grads(sequence, label)
-            param.flat[flat] = original - eps
-            loss_down, _ = model._loss_and_grads(sequence, label)
-            param.flat[flat] = original
-            numeric = (loss_up - loss_down) / (2 * eps)
-            assert np.isclose(analytic[key].flat[flat], numeric, rtol=1e-4, atol=1e-6), key
-            checked += 1
-    assert checked > 10
-
-
 def test_gru_learns_above_chance_on_synthetic_data() -> None:
+    pytest.importorskip("torch")
     sequences, labels = _sequences(n=52, frames=10)
     model = GRUModel(hidden=16, epochs=8, batch_size=8, seed=0)
     model.fit(sequences, labels)
@@ -101,6 +80,7 @@ def test_gru_learns_above_chance_on_synthetic_data() -> None:
 
 def test_gru_handles_moving_letters() -> None:
     """A drifting sequence of a J prototype must not collapse onto a static letter."""
+    pytest.importorskip("torch")
     rng = np.random.default_rng(3)
     prototypes = letter_prototypes(seed=1)
     j_base = prototypes["J"]

@@ -30,6 +30,11 @@ extract = [
     "mediapipe>=0.10.14,<1",
     "opencv-python-headless>=4.10,<5",
 ]
+# M2/M3 benchmark models (PyTorch). Heavy wheel: never installed by CI
+# (`uv sync` skips extras), used via `uv run --locked --extra torch ...`.
+torch = [
+    "torch>=2.9,<3",
+]
 
 [dependency-groups]
 dev = [

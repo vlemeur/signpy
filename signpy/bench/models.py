@@ -1,23 +1,34 @@
 """Benchmark models for the LSF fingerspelling (dactylologie) alphabet.
 
-M0 chance, M1 nearest-reference, M2 MLP on a single frame (scikit-learn
-MLPClassifier), M3 GRU over the video sequence (pure numpy — scikit-learn has
-no recurrent model — handles the moving letters J and Z). M4 (CTC over spelled
-words) is deliberately not implemented here: it is gated on the single test
-scoring of M0-M3.
+M0 chance, M1 nearest-reference, M2 MLP on a single frame (PyTorch
+``nn.Sequential``), M3 GRU over the video sequence (PyTorch ``nn.GRU`` with a
+linear head — handles the moving letters J and Z). M2/M3 need the optional
+``torch`` extra (``uv run --locked --extra torch ...``) and import torch
+lazily, so M0/M1 and the offline test suite work without it. M4 (CTC over
+spelled words) is deliberately not implemented here: it is gated on the
+single test scoring of M0-M3.
 """
 
 from collections.abc import Sequence
-from typing import Protocol
+from typing import Any, Protocol
 
 import numpy as np
-from sklearn.neural_network import MLPClassifier
 
 from signpy.bench.dataset import NUM_CLASSES
 from signpy.landmarks.scoring import HAND_LANDMARKS
 
 INPUT_SIZE = HAND_LANDMARKS * 3
 MODEL_NAMES = ("M0", "M1", "M2", "M3")
+
+
+def _require_torch() -> Any:
+    """Import torch lazily so M0/M1 and the test suite work without the extra."""
+    try:
+        import torch  # ty: ignore[import-not-found]
+    except ImportError as error:
+        msg = "M2/M3 need PyTorch. Run with the torch extra: `uv run --locked --extra torch ...`."
+        raise ImportError(msg) from error
+    return torch
 
 
 class Model(Protocol):
@@ -41,34 +52,6 @@ def _majority_vote(votes: Sequence[int]) -> int:
         msg = "Cannot vote on an empty sequence."
         raise ValueError(msg)
     return int(np.bincount(np.asarray(votes), minlength=NUM_CLASSES).argmax())
-
-
-class _Adam:
-    """Adam optimizer over a dict of parameter arrays."""
-
-    def __init__(self, params: dict[str, np.ndarray], lr: float = 1e-3, seed: int = 0) -> None:
-        self.lr = lr
-        self.beta1, self.beta2, self.eps = 0.9, 0.999, 1e-8
-        self.t = 0
-        self.m = {key: np.zeros_like(value) for key, value in params.items()}
-        self.v = {key: np.zeros_like(value) for key, value in params.items()}
-        self.params = params
-
-    def step(self, grads: dict[str, np.ndarray]) -> None:
-        """Apply one Adam update to every parameter."""
-        self.t += 1
-        for key, grad in grads.items():
-            self.m[key] = self.beta1 * self.m[key] + (1 - self.beta1) * grad
-            self.v[key] = self.beta2 * self.v[key] + (1 - self.beta2) * grad**2
-            m_hat = self.m[key] / (1 - self.beta1**self.t)
-            v_hat = self.v[key] / (1 - self.beta2**self.t)
-            self.params[key] -= self.lr * m_hat / (np.sqrt(v_hat) + self.eps)
-
-
-def _softmax(logits: np.ndarray) -> np.ndarray:
-    shifted = logits - logits.max(axis=-1, keepdims=True)
-    exp = np.exp(shifted)
-    return exp / exp.sum(axis=-1, keepdims=True)
 
 
 class ChanceModel:
@@ -115,7 +98,7 @@ class NearestReferenceModel:
 
 
 class MLPModel:
-    """M2: scikit-learn MLP over a single frame, majority vote over the sequence."""
+    """M2: PyTorch MLP (``nn.Sequential``) over a single frame, majority vote over the chunk."""
 
     name = "M2"
 
@@ -127,30 +110,55 @@ class MLPModel:
         lr: float = 1e-3,
         seed: int = 0,
     ) -> None:
-        self.classifier = MLPClassifier(
-            hidden_layer_sizes=(hidden,),
-            max_iter=epochs,
-            batch_size=batch_size,
-            learning_rate_init=lr,
-            random_state=seed,
-        )
+        self.hidden = hidden
+        self.epochs = epochs
+        self.batch_size = batch_size
+        self.lr = lr
+        self.seed = seed
+        self.net: Any = None
 
     def fit(self, sequences: list[np.ndarray], labels: list[int]) -> None:
-        frames = np.array([flatten(frame) for sequence in sequences for frame in sequence])
-        targets = np.array(
-            [label for sequence, label in zip(sequences, labels, strict=True) for _ in sequence]
+        torch = _require_torch()
+        torch.manual_seed(self.seed)
+        net = torch.nn.Sequential(
+            torch.nn.Linear(INPUT_SIZE, self.hidden),
+            torch.nn.ReLU(),
+            torch.nn.Linear(self.hidden, NUM_CLASSES),
         )
-        self.classifier.fit(frames, targets)
+        frames = torch.tensor(
+            np.array([flatten(frame) for sequence in sequences for frame in sequence]),
+            dtype=torch.float32,
+        )
+        targets = torch.tensor(
+            [label for sequence, label in zip(sequences, labels, strict=True) for _ in sequence],
+            dtype=torch.long,
+        )
+        optimizer = torch.optim.Adam(net.parameters(), lr=self.lr)
+        loss_fn = torch.nn.CrossEntropyLoss()
+        generator = torch.Generator().manual_seed(self.seed)
+        for _ in range(self.epochs):
+            order = torch.randperm(len(frames), generator=generator)
+            for start in range(0, len(frames), self.batch_size):
+                batch = order[start : start + self.batch_size]
+                loss = loss_fn(net(frames[batch]), targets[batch])
+                optimizer.zero_grad()
+                loss.backward()
+                optimizer.step()
+        self.net = net
 
     def _predict_frame(self, frame: np.ndarray) -> int:
-        return int(self.classifier.predict(flatten(frame)[None, :])[0])
+        torch = _require_torch()
+        assert self.net is not None
+        with torch.no_grad():
+            logits = self.net(torch.tensor(flatten(frame)[None, :], dtype=torch.float32))
+        return int(logits.argmax(dim=1)[0])
 
     def predict(self, sequence: np.ndarray) -> int:
         return _majority_vote([self._predict_frame(frame) for frame in sequence])
 
 
 class GRUModel:
-    """M3: GRU over the normalized frames of a video, softmax on the last state.
+    """M3: PyTorch GRU (``nn.GRU``) over the chunk, linear head on the last hidden state.
 
     The temporal recurrence is what lets the model separate the moving
     letters J and Z from static look-alikes.
@@ -170,102 +178,50 @@ class GRUModel:
         self.epochs = epochs
         self.batch_size = batch_size
         self.lr = lr
-        self.rng = np.random.default_rng(seed)
-        scale = 1.0 / np.sqrt(INPUT_SIZE)
-        self.params = {
-            "Wz": self.rng.normal(size=(INPUT_SIZE, hidden)) * scale,
-            "Uz": self.rng.normal(size=(hidden, hidden)) * np.sqrt(1.0 / hidden),
-            "bz": np.zeros(hidden),
-            "Wr": self.rng.normal(size=(INPUT_SIZE, hidden)) * scale,
-            "Ur": self.rng.normal(size=(hidden, hidden)) * np.sqrt(1.0 / hidden),
-            "br": np.zeros(hidden),
-            "Wn": self.rng.normal(size=(INPUT_SIZE, hidden)) * scale,
-            "Un": self.rng.normal(size=(hidden, hidden)) * np.sqrt(1.0 / hidden),
-            "bn": np.zeros(hidden),
-            "Why": self.rng.normal(size=(hidden, NUM_CLASSES)) * np.sqrt(1.0 / hidden),
-            "by": np.zeros(NUM_CLASSES),
-        }
-
-    def _forward(self, sequence: np.ndarray) -> tuple[np.ndarray, list[dict[str, np.ndarray]]]:
-        """Run the GRU over ``sequence`` and cache every gate activation."""
-        p = self.params
-        h = np.zeros(self.hidden)
-        cache: list[dict[str, np.ndarray]] = []
-        for frame in sequence:
-            x = flatten(frame)
-            z = 1.0 / (1.0 + np.exp(-(x @ p["Wz"] + h @ p["Uz"] + p["bz"])))
-            r = 1.0 / (1.0 + np.exp(-(x @ p["Wr"] + h @ p["Ur"] + p["br"])))
-            rh = r * h
-            n = np.tanh(x @ p["Wn"] + rh @ p["Un"] + p["bn"])
-            h_new = (1.0 - z) * h + z * n
-            cache.append({"x": x, "h_prev": h, "z": z, "r": r, "n": n})
-            h = h_new
-        return h, cache
-
-    def _loss_and_grads(
-        self, sequence: np.ndarray, label: int
-    ) -> tuple[float, dict[str, np.ndarray]]:
-        p = self.params
-        h_last, cache = self._forward(sequence)
-        logits = h_last @ p["Why"] + p["by"]
-        probs = _softmax(logits[None, :])[0]
-        loss = -float(np.log(probs[label] + 1e-12))
-        dlogits = probs.copy()
-        dlogits[label] -= 1.0
-        grads: dict[str, np.ndarray] = {
-            "Why": np.outer(h_last, dlogits),
-            "by": dlogits,
-        }
-        dh = p["Why"] @ dlogits
-        for step in reversed(cache):
-            x, h_prev, z, r, n = step["x"], step["h_prev"], step["z"], step["r"], step["n"]
-            dn = dh * z
-            dh_prev = dh * (1.0 - z)
-            dz = dh * (n - h_prev)
-            dn_pre = dn * (1.0 - n**2)
-            grads.setdefault("Wn", np.zeros_like(p["Wn"]))
-            grads.setdefault("Un", np.zeros_like(p["Un"]))
-            grads.setdefault("bn", np.zeros_like(p["bn"]))
-            grads["Wn"] += np.outer(x, dn_pre)
-            grads["Un"] += np.outer(r * h_prev, dn_pre)
-            grads["bn"] += dn_pre
-            drh = p["Un"] @ dn_pre
-            dr = drh * h_prev
-            dh_prev += drh * r
-            dr_pre = dr * r * (1.0 - r)
-            grads.setdefault("Wr", np.zeros_like(p["Wr"]))
-            grads["Wr"] += np.outer(x, dr_pre)
-            grads.setdefault("Ur", np.zeros_like(p["Ur"]))
-            grads["Ur"] += np.outer(h_prev, dr_pre)
-            grads.setdefault("br", np.zeros_like(p["br"]))
-            grads["br"] += dr_pre
-            dh_prev += p["Ur"] @ dr_pre
-            dz_pre = dz * z * (1.0 - z)
-            grads.setdefault("Wz", np.zeros_like(p["Wz"]))
-            grads.setdefault("Uz", np.zeros_like(p["Uz"]))
-            grads.setdefault("bz", np.zeros_like(p["bz"]))
-            grads["Wz"] += np.outer(x, dz_pre)
-            grads["Uz"] += np.outer(h_prev, dz_pre)
-            grads["bz"] += dz_pre
-            dh = dh_prev + p["Uz"] @ dz_pre
-        return loss, grads
+        self.seed = seed
+        self.rnn: Any = None
+        self.head: Any = None
 
     def fit(self, sequences: list[np.ndarray], labels: list[int]) -> None:
-        optimizer = _Adam(self.params, lr=self.lr)
+        torch = _require_torch()
+        torch.manual_seed(self.seed)
+        rnn = torch.nn.GRU(INPUT_SIZE, self.hidden, batch_first=True)
+        head = torch.nn.Linear(self.hidden, NUM_CLASSES)
+        optimizer = torch.optim.Adam(list(rnn.parameters()) + list(head.parameters()), lr=self.lr)
+        loss_fn = torch.nn.CrossEntropyLoss()
+        arrays = [np.array([flatten(frame) for frame in sequence]) for sequence in sequences]
+        targets = torch.tensor(labels, dtype=torch.long)
+        generator = torch.Generator().manual_seed(self.seed)
         for _ in range(self.epochs):
-            order = self.rng.permutation(len(sequences))
-            for start in range(0, len(sequences), self.batch_size):
-                grads: dict[str, np.ndarray] = {}
-                for index in order[start : start + self.batch_size]:
-                    _, sample_grads = self._loss_and_grads(sequences[index], labels[index])
-                    for key, value in sample_grads.items():
-                        grads[key] = grads.get(key, 0.0) + value
-                scale = len(order[start : start + self.batch_size])
-                optimizer.step({key: value / scale for key, value in grads.items()})
+            order = torch.randperm(len(arrays), generator=generator).tolist()
+            for start in range(0, len(arrays), self.batch_size):
+                batch_index = order[start : start + self.batch_size]
+                lengths = torch.tensor([len(arrays[i]) for i in batch_index], dtype=torch.long)
+                padded = torch.nn.utils.rnn.pad_sequence(
+                    [torch.tensor(arrays[i], dtype=torch.float32) for i in batch_index],
+                    batch_first=True,
+                )
+                packed = torch.nn.utils.rnn.pack_padded_sequence(
+                    padded, lengths, batch_first=True, enforce_sorted=False
+                )
+                _, h_n = rnn(packed)
+                loss = loss_fn(head(h_n[-1]), targets[batch_index])
+                optimizer.zero_grad()
+                loss.backward()
+                optimizer.step()
+        self.rnn = rnn
+        self.head = head
 
     def predict(self, sequence: np.ndarray) -> int:
-        h_last, _ = self._forward(sequence)
-        return int((h_last @ self.params["Why"] + self.params["by"]).argmax())
+        torch = _require_torch()
+        assert self.rnn is not None and self.head is not None
+        with torch.no_grad():
+            batch = torch.tensor(
+                np.array([flatten(frame) for frame in sequence])[None, :], dtype=torch.float32
+            )
+            _, h_n = self.rnn(batch)
+            logits = self.head(h_n[-1])
+        return int(logits.argmax())
 
 
 def build_model(name: str, seed: int = 0, **hyperparameters: int) -> Model:

@@ -23,6 +23,7 @@ def corpus(tmp_path):
 
 
 def test_score_split_validation_labels_every_result(corpus) -> None:
+    pytest.importorskip("torch")  # M2/M3 need the optional torch extra
     results = score_split(corpus, "validation", bench="synthetic-smoke", seed=0)
     assert [result.model for result in results] == ["M0", "M1", "M2", "M3"]
     for result in results:
@@ -54,6 +55,7 @@ def test_score_split_rejects_tiny_roster(corpus) -> None:
 
 
 def test_render_report_cites_bench_and_split(corpus) -> None:
+    pytest.importorskip("torch")  # M2/M3 need the optional torch extra
     results = score_split(corpus, "validation", bench="synthetic-smoke", seed=0)
     report = render_report(results, synthetic=True)
     assert "| synthetic-smoke | validation | M0 |" in report

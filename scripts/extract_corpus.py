@@ -10,6 +10,8 @@ hands only) on the frames, and writes ``data/landmarks/*.npz`` plus
 ``data/manifest.csv``. Frames rejected by the quality audit (no hand, low
 confidence) are counted in ``data/audit.csv``. Videos whose annotations are
 incomplete are skipped, so ``annotations.csv`` can be filled progressively.
+Videos whose 26 chunk ``.npz`` files already exist are not re-extracted
+(cache), so an interrupted run can simply be relaunched.
 
 Inputs:
 - ``data/videos/*.mp4`` — the manually downloaded videos;
@@ -158,6 +160,25 @@ def main() -> int:
                 n_skipped += 1
                 print(f"skipped: {video_file.name} (annotations.csv incomplete for {video_id})")
                 continue
+            chunk_paths = {letter: landmarks / f"{video_id}-{letter}.npz" for letter in LETTERS}
+            if all(path.exists() for path in chunk_paths.values()):
+                # Cache: all 26 chunks of this video were extracted by a previous
+                # (possibly interrupted) run — reuse them, only rebuild the manifest.
+                signer = normalize_signer(channels[video_id])
+                source_url = urls.get(video_id, "")
+                for letter in LETTERS:
+                    seg_id = f"{video_id}-{letter}"
+                    rows.append(
+                        {
+                            "video_id": seg_id,
+                            "signer": signer,
+                            "source_url": source_url,
+                            "letter": letter,
+                            "landmarks_path": f"landmarks/{seg_id}.npz",
+                        }
+                    )
+                print(f"cached: {video_id} -> 26 segments A-Z (npz already present)")
+                continue
             fps = video_fps(video_file)
             result = extract_video_file(video_file, fps=fps)
             audit.writerow(
@@ -178,7 +199,7 @@ def main() -> int:
                 last = min(max(int(round(end_s * fps)), first + 1), n_frames)
                 seg_id = f"{video_id}-{letter}"
                 np.savez(
-                    landmarks / f"{seg_id}.npz",
+                    chunk_paths[letter],
                     frames=result.frames[first:last].astype(np.float32),
                 )
                 rows.append(

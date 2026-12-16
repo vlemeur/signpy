@@ -17,12 +17,12 @@ le modèle CTC (M4) aboutit, les mots épélés.
 ## Régénérer
 
 ```sh
-# Tuning : validation uniquement
-uv run --locked python -m signpy.bench --root data --split validation \
+# Tuning : validation uniquement (M2/M3 ont besoin de l'extra torch)
+uv run --locked --extra torch python -m signpy.bench --root data --split validation \
     --models M0 M1 M2 M3 --bench validation-run --report reports/validation.md
 
 # Test : une seule fois par modèle final (garde-fou dans signpy/bench/run.py)
-uv run --locked python -m signpy.bench --root data --split test \
+uv run --locked --extra torch python -m signpy.bench --root data --split test \
     --models M0 M1 M2 M3 --bench test-run --report reports/test.md
 ```
 
