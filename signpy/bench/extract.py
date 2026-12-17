@@ -73,6 +73,11 @@ class ExtractionResult:
         return len(self.frames)
 
     @property
+    def n_video_frames(self) -> int:
+        """Return the total number of frames in the source video (kept + rejected)."""
+        return len(self.frames) + self.n_no_hand + self.n_low_confidence
+
+    @property
     def rejection_rate(self) -> float:
         """Return the share of frames rejected by the audit."""
         total = len(self.frames) + self.n_no_hand + self.n_low_confidence

@@ -43,6 +43,21 @@ from signpy.bench.splits import normalize_signer
 DATA = Path("data")
 VIDEOS = DATA / "videos"
 
+# Bump when the chunking logic changes: cached .npz without this version are
+# re-extracted automatically.
+CHUNK_VERSION = 2
+
+
+def _chunk_is_valid(path: Path) -> bool:
+    """Return True when a cached chunk npz exists and matches CHUNK_VERSION."""
+    if not path.exists():
+        return False
+    try:
+        data = np.load(path)
+        return "frames" in data and int(data["version"]) == CHUNK_VERSION
+    except Exception:
+        return False
+
 
 def video_id_from_url(url: str) -> str:
     """Return the YouTube video id of a watch/shorts URL."""
@@ -161,7 +176,7 @@ def main() -> int:
                 print(f"skipped: {video_file.name} (annotations.csv incomplete for {video_id})")
                 continue
             chunk_paths = {letter: landmarks / f"{video_id}-{letter}.npz" for letter in LETTERS}
-            if all(path.exists() for path in chunk_paths.values()):
+            if all(_chunk_is_valid(path) for path in chunk_paths.values()):
                 # Cache: all 26 chunks of this video were extracted by a previous
                 # (possibly interrupted) run — reuse them, only rebuild the manifest.
                 signer = normalize_signer(channels[video_id])
@@ -192,15 +207,25 @@ def main() -> int:
             )
             signer = normalize_signer(channels[video_id])
             source_url = urls.get(video_id, "")
-            n_frames = result.n_frames
+            n_video_frames = result.n_video_frames
+            kept_indexes = result.frame_indexes
             for letter in LETTERS:
                 start_s, end_s = per_letter[letter]
-                first = min(int(round(start_s * fps)), n_frames - 1)
-                last = min(max(int(round(end_s * fps)), first + 1), n_frames)
+                first = min(int(round(start_s * fps)), n_video_frames - 1)
+                last = min(max(int(round(end_s * fps)), first + 1), n_video_frames)
+                # result.frames is compressed (rejected frames removed): map the
+                # annotated video-frame range onto kept positions via frame_indexes.
+                pos_first = int(np.searchsorted(kept_indexes, first))
+                pos_last = int(np.searchsorted(kept_indexes, last))
+                segment = result.frames[pos_first:pos_last]
                 seg_id = f"{video_id}-{letter}"
+                if len(segment) == 0:
+                    print(f"warning: {seg_id} empty (all frames rejected) — skipped")
+                    continue
                 np.savez(
                     chunk_paths[letter],
-                    frames=result.frames[first:last].astype(np.float32),
+                    frames=segment.astype(np.float32),
+                    version=CHUNK_VERSION,
                 )
                 rows.append(
                     {
@@ -211,7 +236,10 @@ def main() -> int:
                         "landmarks_path": f"landmarks/{seg_id}.npz",
                     }
                 )
-            print(f"extracted: {video_id} -> 26 segments A-Z ({n_frames} frames @ {fps:.2f} fps)")
+            print(
+                f"extracted: {video_id} -> 26 segments A-Z "
+                f"({result.n_video_frames} frames @ {fps:.2f} fps)"
+            )
     write_manifest(rows, DATA / "manifest.csv")
     print(
         f"manifest written: {len(rows)} rows (columns: {', '.join(MANIFEST_COLUMNS)}); "
