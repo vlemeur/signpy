@@ -1,12 +1,18 @@
-"""Benchmark models for the LSF fingerspelling (dactylologie) alphabet.
+"""Benchmark approaches for the LSF fingerspelling (dactylologie) alphabet.
 
-M0 chance, M1 nearest-reference, M2 MLP on a single frame (PyTorch
-``nn.Sequential``), M3 GRU over the video sequence (PyTorch ``nn.GRU`` with a
-linear head — handles the moving letters J and Z). M2/M3 need the optional
-``torch`` extra (``uv run --locked --extra torch ...``) and import torch
-lazily, so M0/M1 and the offline test suite work without it. M4 (CTC over
-spelled words) is deliberately not implemented here: it is gated on the
-single test scoring of M0-M3.
+Four explicitly named approaches:
+- ``chance``: uniform random letter (baseline);
+- ``prototype``: per-letter mean prototype, nearest neighbor, majority vote
+  over the chunk;
+- ``mlp``: PyTorch MLP (``nn.Sequential``) on a single frame, majority vote;
+- ``gru``: PyTorch GRU (``nn.GRU`` + linear head) over the whole chunk —
+  handles the moving letters J and Z.
+
+``mlp`` and ``gru`` need the optional ``torch`` extra
+(``uv run --locked --extra torch ...``) and import torch lazily, so
+``chance``/``prototype`` and the offline test suite work without it. The CTC
+approach (spelled words) is deliberately not shipped here: it is gated on the
+single test scoring of the four approaches above.
 """
 
 from collections.abc import Sequence
@@ -18,15 +24,16 @@ from signpy.bench.dataset import NUM_CLASSES
 from signpy.landmarks.scoring import HAND_LANDMARKS
 
 INPUT_SIZE = HAND_LANDMARKS * 3
-MODEL_NAMES = ("M0", "M1", "M2", "M3")
+MODEL_NAMES = ("chance", "prototype", "mlp", "gru")
 
 
 def _require_torch() -> Any:
-    """Import torch lazily so M0/M1 and the test suite work without the extra."""
+    """Import torch lazily so chance/prototype and the offline test suite work
+    without the extra."""
     try:
         import torch  # ty: ignore[import-not-found]
     except ImportError as error:
-        msg = "M2/M3 need PyTorch. Run with the torch extra: `uv run --locked --extra torch ...`."
+        msg = "mlp/gru need PyTorch. Run with the torch extra: `uv run --locked --extra torch ...`."
         raise ImportError(msg) from error
     return torch
 
@@ -55,9 +62,9 @@ def _majority_vote(votes: Sequence[int]) -> int:
 
 
 class ChanceModel:
-    """M0: uniform random letter, fixed seed."""
+    """chance: uniform random letter, fixed seed."""
 
-    name = "M0"
+    name = "chance"
 
     def __init__(self, seed: int = 0) -> None:
         self.rng = np.random.default_rng(seed)
@@ -70,9 +77,9 @@ class ChanceModel:
 
 
 class NearestReferenceModel:
-    """M1: nearest per-letter prototype (mean normalized hand), majority vote."""
+    """prototype: per-letter mean prototype (normalized hand), majority vote."""
 
-    name = "M1"
+    name = "prototype"
 
     def __init__(self) -> None:
         self.prototypes: np.ndarray | None = None
@@ -98,9 +105,9 @@ class NearestReferenceModel:
 
 
 class MLPModel:
-    """M2: PyTorch MLP (``nn.Sequential``) over a single frame, majority vote over the chunk."""
+    """mlp: PyTorch MLP (``nn.Sequential``) on a single frame, majority vote."""
 
-    name = "M2"
+    name = "mlp"
 
     def __init__(
         self,
@@ -158,13 +165,13 @@ class MLPModel:
 
 
 class GRUModel:
-    """M3: PyTorch GRU (``nn.GRU``) over the chunk, linear head on the last hidden state.
+    """gru: PyTorch GRU (``nn.GRU``) over the chunk, linear head on the last hidden state.
 
-    The temporal recurrence is what lets the model separate the moving
-    letters J and Z from static look-alikes.
+    The temporal recurrence is what separates the moving letters J and Z from
+    static look-alikes.
     """
 
-    name = "M3"
+    name = "gru"
 
     def __init__(
         self,
@@ -225,21 +232,21 @@ class GRUModel:
 
 
 def build_model(name: str, seed: int = 0, **hyperparameters: int) -> Model:
-    """Return a benchmark model by name.
+    """Return a benchmark approach by name.
 
-    M4 (CTC over spelled words) is gated on the single test scoring of
-    M0-M3 and is intentionally not available here.
+    The CTC approach (spelled words) is gated on the single test scoring of the
+    four approaches above and is intentionally not available here.
     """
-    if name == "M0":
+    if name == "chance":
         return ChanceModel(seed=seed)
-    if name == "M1":
+    if name == "prototype":
         return NearestReferenceModel()
-    if name == "M2":
+    if name == "mlp":
         return MLPModel(seed=seed, **hyperparameters)
-    if name == "M3":
+    if name == "gru":
         return GRUModel(seed=seed, **hyperparameters)
     msg = (
-        f"Unknown model {name!r}. M4 (CTC) is gated on the M0-M3 test scoring "
-        "and is not implemented."
+        f"Unknown approach {name!r}. The CTC approach (spelled words) is gated on "
+        "the test scoring of the four approaches above and is not implemented."
     )
     raise ValueError(msg)

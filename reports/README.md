@@ -1,36 +1,49 @@
-# reports — benchmark dactylologie LSF
+# reports — LSF fingerspelling benchmark
 
-Rapports du benchmark de dactylologie (alphabet LSF). **Chaque chiffre cite
-son bench et son split.** Aucun chiffre ici ne vaut revendication de
-reconnaissance de la LSF : le périmètre est l'alphabet (dactylologie) et, si
-le modèle CTC (M4) aboutit, les mots épélés.
+Reports of the fingerspelling (dactylologie) benchmark on the LSF alphabet.
+**Every number cites its bench and its split.** No number here is a claim of
+LSF recognition: the scope is the alphabet, and spelled words only if the CTC
+approach ships with an evaluation.
 
-## Contenu
+## Evaluated approaches
 
-| Fichier | Rôle |
+| Name | Approach |
 |---|---|
-| `synthetic_smoke.md` | Smoke run SYNTHÉTIQUE (corpus généré hors ligne par `signpy.bench.synth`) : valide le pipeline de bout en bout. **Ce ne sont pas des résultats d'évaluation.** |
-| `sources.md` | Liste publique des sources YouTube + crédits, exception TDM, opt-out. |
-| `validation.md` | Résultats M0-M3 sur le split validation (tuning sur validation uniquement). |
-| `test.md` | Scoring unique du test pour M0-M3. |
+| `chance` | uniform random letter (baseline) |
+| `prototype` | per-letter mean prototype, nearest neighbor, majority vote |
+| `mlp` | PyTorch MLP (`nn.Sequential`) on a single frame |
+| `gru` | PyTorch GRU (`nn.GRU` + linear head) over the whole chunk |
 
-## Régénérer
+`mlp` and `gru` require the `torch` extra.
+
+## Contents
+
+| File | Role |
+|---|---|
+| `synthetic_smoke.md` | SYNTHETIC smoke run (corpus generated offline by `signpy.bench.synth`): validates the pipeline end to end. **Not evaluation results.** |
+| `sources.md` | Public list of YouTube sources + credits, TDM exception, opt-out. |
+| `validation.md` | Results of the four approaches on the validation split (tuning on validation only). |
+| `test.md` | Single scoring of the test split for the four approaches. |
+
+Each run overwrites the previous report: we iterate, we do not stack versions.
+
+## Regenerate
 
 ```sh
-# Tuning : validation uniquement (M2/M3 ont besoin de l'extra torch)
+# Tuning: validation only (mlp/gru need the torch extra)
 uv run --locked --extra torch python -m signpy.bench --root data --split validation \
-    --models M0 M1 M2 M3 --bench validation-run --report reports/validation.md
+    --models chance prototype mlp gru --bench validation --report reports/validation.md
 
-# Test : une seule fois par modèle final (garde-fou dans signpy/bench/run.py)
+# Test: once per final approach (guard in signpy/bench/run.py)
 uv run --locked --extra torch python -m signpy.bench --root data --split test \
-    --models M0 M1 M2 M3 --bench test-run --report reports/test.md
+    --models chance prototype mlp gru --bench test --report reports/test.md
 ```
 
-Le garde-fou `data/test_scored.json` (non committé) bloque tout second
-scoring test du même modèle sur le même manifeste.
+The guard `data/test_scored.json` (not committed) blocks any second test
+scoring of the same approach on the same manifest.
 
-## M4 (CTC sur mots épélés)
+## CTC (spelled words) — next
 
-Non livré : M4 n'est autorisé qu'après le scoring test de M0-M3. À prévoir :
-CTC sur séquences de landmarks, métrique CER (`signpy.bench.metrics.cer`), même
-garde-fou de test unique.
+Not shipped: the CTC approach is only allowed after the test scoring of the
+four approaches above. Planned: CTC over landmark sequences, CER metric
+(`signpy.bench.metrics.cer`), same single-test-scoring guard.

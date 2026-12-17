@@ -1,24 +1,24 @@
-# sources — collecte dactylologie LSF
+# sources — LSF fingerspelling collection
 
-Liste publique des sources YouTube utilisées pour le benchmark de
-dactylologie. **Exception TDM : directive UE 2019/790, art. 4** (fouille de
-textes et de données à des fins de recherche). Aucune donnée faciale : seules
-les landmarks de mains sont extraites (MediaPipe Hand Landmarker, Tasks API).
+Public list of the YouTube sources used for the fingerspelling benchmark.
+**TDM exception: EU directive 2019/790, art. 4** (text and data mining for
+research purposes). No facial data: only hand landmarks are extracted
+(MediaPipe Hand Landmarker, Tasks API).
 
-Statut : URLs vérifiées mécaniquement le jour de la recherche (métadonnées
-YouTube : titre + chaîne). **Gel final à confirmer visuellement avant la
-collecte** — toute modification après le gel doit être notée ici.
+Status: URLs mechanically checked on the day of the search (YouTube metadata:
+title + channel). **Final freeze to be confirmed visually before collection** —
+any change after the freeze must be noted here.
 
-## Sources retenues (liste validée du projet étudiant CentraleSupélec `CodeEliott/lsf-alphabet`)
+## Kept sources (validated list from the CentraleSupélec student project `CodeEliott/lsf-alphabet`)
 
-19 vidéos publiques, une personne signant l'alphabet LSF A→Z dans chacune
-(liste et crédits d'origine : `VIDEOS.md` de leur dépôt). Licences : 18 vidéos
-sous licence YouTube standard (exception TDM, directive UE 2019/790 art. 4),
-1 vidéo en CC BY. **Chaque vidéo est découpée en 26 segments A→Z** (voir
-`signpy/bench/segment.py`) ; échantillonner quelques segments à l'œil avant
-le gel.
+19 public videos, one person signing the LSF alphabet A→Z in each (original
+list and credits: `VIDEOS.md` in their repo). Licenses: 18 videos under the
+standard YouTube license (TDM exception, EU directive 2019/790 art. 4), 1 video
+CC BY. **Each video is cut into 26 segments A→Z** from the manual time
+annotations (`data/annotations.csv`, see `scripts/extract_corpus.py`); eyeball a
+few segments before the freeze.
 
-| # | Chaîne (signeur) | Vidéo | Licence |
+| # | Channel (signer) | Video | License |
 |---|---|---|---|
 | 1 | Je m'iniSigne | watch?v=07J8hKW8oj4 | YouTube standard |
 | 2 | Clémence Chapotot | watch?v=7Q6vO50ryaU | YouTube standard |
@@ -40,41 +40,41 @@ le gel.
 | 18 | jauvert laura | watch?v=sK3NyDGAO48 | **CC BY** |
 | 19 | Dicoplus LSF | watch?v=ytC9vbwFiuE | YouTube standard |
 
-## Sources complémentaires trouvées (à valider)
+## Additional sources found (to validate)
 
-| Chaîne (signeur) | URL vidéo / chaîne | Statut | Crédit |
+| Channel (signer) | Video / channel URL | Status | Credit |
 |---|---|---|---|
-| Signes&Vous (@signesvous2211) | watch?v=SN6uaYn9VDA | vérifié | Signes&Vous |
-| AD Signes (@ADSignes) | watch?v=QF-qooXEY_o, shorts/aqhfCZLMItE | vérifié | AD Signes (centre de formation) |
-| Surdités Info Service | watch?v=dF2NjbdbjjE, watch?v=2-n1icoDxLM | vérifié | Surdités Info Service |
-| David Gribouille (@davidonze) | watch?v=cgae3B7n-co | vérifié | David Gribouille |
-| Médiathèques de Châlons-en-Champagne | watch?v=QWBpCGwPMXk | vérifié | Médiathèques de Châlons-en-Champagne |
-| La vie d'une implantée auditive | watch?v=99ytsS9kUpc | vérifié | La vie d'une implantée auditive |
-| Educatos (@Educatoschaineeducative) | shorts/yOA54WXQF64 | vérifié | Educatos |
-| APPRENDRE LA LSF | watch?v=EJYcTmTHTZY | vérifié | chaîne « APPRENDRE LA LANGUE DES SIGNES FRANÇAISE » |
-| LSF Montpellier (@LSFMontpellierFrance) | chaîne | vérifié | LSF Montpellier |
-| Colibri Histoire en LSF | @colibrihistoireenlsf2626 | vérifié | Colibri Histoire en LSF |
-| Chaîne « LSF » (UCk-s1AV…) | channel/UCk-s1AV_F3hxVjxe5ekVW5A | vérifié | chaîne « LSF » |
+| Signes&Vous (@signesvous2211) | watch?v=SN6uaYn9VDA | checked | Signes&Vous |
+| AD Signes (@ADSignes) | watch?v=QF-qooXEY_o, shorts/aqhfCZLMItE | checked | AD Signes (training center) |
+| Surdités Info Service | watch?v=dF2NjbdbjjE, watch?v=2-n1icoDxLM | checked | Surdités Info Service |
+| David Gribouille (@davidonze) | watch?v=cgae3B7n-co | checked | David Gribouille |
+| Médiathèques de Châlons-en-Champagne | watch?v=QWBpCGwPMXk | checked | Médiathèques de Châlons-en-Champagne |
+| La vie d'une implantée auditive | watch?v=99ytsS9kUpc | checked | La vie d'une implantée auditive |
+| Educatos (@Educatoschaineeducative) | shorts/yOA54WXQF64 | checked | Educatos |
+| APPRENDRE LA LSF | watch?v=EJYcTmTHTZY | checked | channel « APPRENDRE LA LANGUE DES SIGNES FRANÇAISE » |
+| LSF Montpellier (@LSFMontpellierFrance) | channel | checked | LSF Montpellier |
+| Colibri Histoire en LSF | @colibrihistoireenlsf2626 | checked | Colibri Histoire en LSF |
+| Channel « LSF » (UCk-s1AV…) | channel/UCk-s1AV_F3hxVjxe5ekVW5A | checked | channel « LSF » |
 
-## À confirmer visuellement avant gel (contenu mixte ou ambigu)
+## To confirm visually before freeze (mixed or ambiguous content)
 
-| URL | Pourquoi |
+| URL | Why |
 |---|---|
-| watch?v=4QPmDdTcX6I (Seek the World) | mélange LSF **et ASL** — seule la partie LSF est utilisable, nécessite un découpage |
-| watch?v=b5gW0oCIFJ4 (SGB-FSS, Suisse) | titre annonce la LSF, mais chaîne suisse : vérifier que ce n'est pas la DSGS |
+| watch?v=4QPmDdTcX6I (Seek the World) | mixes LSF **and ASL** — only the LSF part is usable, needs cutting |
+| watch?v=b5gW0oCIFJ4 (SGB-FSS, Switzerland) | title announces LSF, but Swiss channel: check it is not DSGS |
 
-## Playlists (à éclater en vidéos individuelles si retenues)
+## Playlists (to split into individual videos if kept)
 
-`PLBCVIeO_k5Qy7wQ-vIl9JbyceENGx41Ja` (LSF dactylologie), `PLaxcImf_H8aD4Smvbq5mNP37dz37CsuV-`,
+`PLBCVIeO_k5Qy7wQ-vIl9JbyceENGx41Ja` (LSF fingerspelling), `PLaxcImf_H8aD4Smvbq5mNP37dz37CsuV-`,
 `PLbr8FWnN5oHw`, `PL4zQm478sc4xFrkUnI4XAhfnS6Qs2nS78`.
 
-**Exclus : tout contenu ASL/BSL** (alphabets différents de la LSF).
+**Excluded: all ASL/BSL content** (different alphabets from LSF).
 
-## Opt-out et retrait
+## Opt-out and takedown
 
-- Toute chaîne peut demander l'exclusion : ouvrir une issue « opt-out » ;
-  la chaîne est ajoutée à `data/opt_out.txt`, exclue de toute collecte
-  ultérieure, et ses vidéos/landmarks déjà collectés sont supprimés du
-  cache local et du manifeste.
-- Retrait sur signalement : issue « retrait » → suppression sous 72 h du
-  cache, du manifeste et de la liste ci-dessus.
+- Any channel can request exclusion: open an « opt-out » issue; the channel is
+  added to `data/opt_out.txt`, excluded from any further collection, and its
+  already-collected videos/landmarks are deleted from the local cache and the
+  manifest.
+- Takedown on request: « takedown » issue → removal within 72 h from the cache,
+  the manifest and the list above.

@@ -1,4 +1,4 @@
-"""Tests for the M0-M3 benchmark models."""
+"""Tests for the four benchmark approaches (chance, prototype, mlp, gru)."""
 
 import numpy as np
 import pytest
@@ -34,10 +34,10 @@ def test_build_model_names() -> None:
     for name in MODEL_NAMES:
         model = build_model(name, seed=0, epochs=1, hidden=4, batch_size=4)
         assert model.name == name
-    with pytest.raises(ValueError, match="M4"):
-        build_model("M4")
-    with pytest.raises(ValueError, match="Unknown model"):
-        build_model("M9")
+    with pytest.raises(ValueError, match="CTC"):
+        build_model("ctc")
+    with pytest.raises(ValueError, match="Unknown approach"):
+        build_model("unknown")
 
 
 def test_chance_model_is_deterministic_per_seed() -> None:

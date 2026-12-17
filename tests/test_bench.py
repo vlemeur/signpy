@@ -23,9 +23,9 @@ def corpus(tmp_path):
 
 
 def test_score_split_validation_labels_every_result(corpus) -> None:
-    pytest.importorskip("torch")  # M2/M3 need the optional torch extra
+    pytest.importorskip("torch")  # mlp/gru need the optional torch extra
     results = score_split(corpus, "validation", bench="synthetic-smoke", seed=0)
-    assert [result.model for result in results] == ["M0", "M1", "M2", "M3"]
+    assert [result.model for result in results] == ["chance", "prototype", "mlp", "gru"]
     for result in results:
         assert result.bench == "synthetic-smoke"
         assert result.split == "validation"
@@ -37,12 +37,17 @@ def test_score_split_validation_labels_every_result(corpus) -> None:
 
 
 def test_test_split_is_scored_only_once_per_model(corpus) -> None:
-    score_split(corpus, "test", model_names=["M0"], bench="synthetic-smoke", seed=0)
+    score_split(corpus, "test", model_names=["chance"], bench="synthetic-smoke", seed=0)
     assert (corpus / TEST_MARKER).exists()
     with pytest.raises(RuntimeError, match="already scored"):
-        score_split(corpus, "test", model_names=["M0"], bench="synthetic-smoke-again", seed=0)
+        score_split(corpus, "test", model_names=["chance"], bench="synthetic-smoke-again", seed=0)
     results = score_split(
-        corpus, "test", model_names=["M0"], bench="synthetic-smoke-forced", seed=0, force_test=True
+        corpus,
+        "test",
+        model_names=["chance"],
+        bench="synthetic-smoke-forced",
+        seed=0,
+        force_test=True,
     )
     assert results[0].bench == "synthetic-smoke-forced"
 
@@ -55,12 +60,12 @@ def test_score_split_rejects_tiny_roster(corpus) -> None:
 
 
 def test_render_report_cites_bench_and_split(corpus) -> None:
-    pytest.importorskip("torch")  # M2/M3 need the optional torch extra
+    pytest.importorskip("torch")  # mlp/gru need the optional torch extra
     results = score_split(corpus, "validation", bench="synthetic-smoke", seed=0)
     report = render_report(results, synthetic=True)
-    assert "| synthetic-smoke | validation | M0 |" in report
-    assert "SYNTHÉTIQUE" in report
-    assert "Top-1 par lettre" in report
+    assert "| synthetic-smoke | validation | chance |" in report
+    assert "SYNTHETIC" in report
+    assert "Top-1 per letter" in report
 
 
 def test_dataset_fingerprint_is_stable(corpus) -> None:
@@ -78,8 +83,8 @@ def test_main_writes_report(corpus, tmp_path, capsys) -> None:
             "--split",
             "validation",
             "--models",
-            "M0",
-            "M1",
+            "chance",
+            "prototype",
             "--bench",
             "synthetic-smoke",
             "--report",
@@ -89,5 +94,5 @@ def test_main_writes_report(corpus, tmp_path, capsys) -> None:
     assert exit_code == 0
     content = report_path.read_text(encoding="utf-8")
     assert "synthetic-smoke" in content
-    assert "M1" in content
+    assert "prototype" in content
     assert np.isfinite(1.0)

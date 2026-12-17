@@ -99,7 +99,7 @@ def bad_letter_acceptance_rate(
 
 
 def cer(references: Sequence[str], hypotheses: Sequence[str]) -> float:
-    """Return the Character Error Rate over spelled words, via jiwer (for M4 only).
+    """Return the Character Error Rate over spelled words, via jiwer (for the CTC approach only).
 
     Each word is a string of letters, passed as one "sentence" so no space is
     counted; jiwer aggregates the edit distance over every word.

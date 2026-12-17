@@ -1,29 +1,29 @@
-| bench | split | modèle | échantillons | top-1 | macro | acceptation mauvaises lettres |
+| bench | split | model | samples | top-1 | macro | bad-letter acceptance |
 |---|---|---|---|---|---|---|
-| validation-run-v3 | validation | M0 | 78 | 0.051 | 0.051 | 0.038 |
-| validation-run-v3 | validation | M1 | 78 | 0.410 | 0.410 | 0.372 |
-| validation-run-v3 | validation | M2 | 78 | 0.462 | 0.462 | 0.462 |
-| validation-run-v3 | validation | M3 | 78 | 0.487 | 0.487 | 0.513 |
+| validation | validation | chance | 78 | 0.051 | 0.051 | 0.038 |
+| validation | validation | prototype | 78 | 0.410 | 0.410 | 0.372 |
+| validation | validation | mlp | 78 | 0.462 | 0.462 | 0.462 |
+| validation | validation | gru | 78 | 0.487 | 0.487 | 0.513 |
 
-### Top-1 par lettre — M0 (validation-run-v3 / validation)
+### Top-1 per letter — chance (validation / validation)
 
 | A | B | C | D | E | F | G | H | I | J | K | L | M | N | O | P | Q | R | S | T | U | V | W | X | Y | Z |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.33 | 0.00 | 0.00 | 0.00 | 0.33 | 0.00 | 0.00 | 0.00 | 0.00 | 0.33 | 0.00 | 0.33 | 0.00 | 0.00 |
 
-### Top-1 par lettre — M1 (validation-run-v3 / validation)
+### Top-1 per letter — prototype (validation / validation)
 
 | A | B | C | D | E | F | G | H | I | J | K | L | M | N | O | P | Q | R | S | T | U | V | W | X | Y | Z |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 0.67 | 0.33 | 0.33 | 0.33 | 0.67 | 0.33 | 0.67 | 0.67 | 0.67 | 0.00 | 0.33 | 0.67 | 0.67 | 0.67 | 0.33 | 0.33 | 0.67 | 0.00 | 0.67 | 0.00 | 0.33 | 0.33 | 0.67 | 0.00 | 0.33 | 0.00 |
 
-### Top-1 par lettre — M2 (validation-run-v3 / validation)
+### Top-1 per letter — mlp (validation / validation)
 
 | A | B | C | D | E | F | G | H | I | J | K | L | M | N | O | P | Q | R | S | T | U | V | W | X | Y | Z |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 0.67 | 0.33 | 0.67 | 0.67 | 0.67 | 0.33 | 0.67 | 0.67 | 0.67 | 0.33 | 0.00 | 0.67 | 0.67 | 0.33 | 0.67 | 0.33 | 0.00 | 0.00 | 0.33 | 0.00 | 0.67 | 0.33 | 0.67 | 0.33 | 0.67 | 0.67 |
 
-### Top-1 par lettre — M3 (validation-run-v3 / validation)
+### Top-1 per letter — gru (validation / validation)
 
 | A | B | C | D | E | F | G | H | I | J | K | L | M | N | O | P | Q | R | S | T | U | V | W | X | Y | Z |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
