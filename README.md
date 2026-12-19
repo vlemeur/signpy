@@ -11,15 +11,13 @@ signs from the webcam (or imported videos and images), normalizes hand
 landmarks, and scores them against recorded reference gestures — static poses
 and dynamic movements.
 
-A benchmark pipeline for the LSF alphabet (dactylologie) is now in place:
-frozen signer-level splits (`signpy/bench/splits.py`), a MediaPipe Hand Landmarker
-extraction pipeline (Tasks API, hands only, `signpy/bench/extract.py`), four named
-baseline approaches — `chance`, `prototype`, `mlp`, `gru`
-(`signpy/bench/models.py`, metrics via scikit-learn/jiwer) — and a bench runner with a
-test-scored-once guard (`signpy/bench/run.py`), see `reports/`; the local protocol
-note lives in `data/decisions.md` (local, not committed). The data collection is a manual step (`scripts/`). No recognition capability is claimed: the scope is the
-alphabet, and spelled words only if the gated CTC approach ships with an
-evaluation.
+A manually annotated dataset of the LSF alphabet (dactylologie) is maintained
+in `data/`: `annotations.csv` (per-letter time intervals, verified frame by
+frame), `urls.txt` (frozen source list) and `files.csv` (download filename
+mapping) are tracked in git; the videos themselves stay local. QA tools live in
+`scripts/`. An evaluation pipeline will be rebuilt from scratch on this clean
+dataset. No recognition capability is claimed: the scope is the alphabet, and
+spelled words only if a future approach ships with an evaluation.
 
 ## Quickstart
 
@@ -30,3 +28,15 @@ Python 3.14 is installed automatically by `uv sync`:
 just setup          # install dependencies + git hooks
 just run            # http://localhost:8501
 just docker         # same application in a container
+```
+
+## Dataset (manual annotation)
+
+Tracked in `data/`: `annotations.csv` (`video_id,title,letter,start_s,end_s`),
+`urls.txt` (frozen source URLs), `files.csv` (filename → video_id). Videos stay
+local in `data/videos/` (not committed). QA tools, user-run:
+
+```sh
+uv run --locked python scripts/cut_clips.py <video_id>                     # one clip per letter
+uv run --locked --extra frames python scripts/extract_frames.py <video_id> # frame dump
+```

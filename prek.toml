@@ -35,11 +35,7 @@ types_or = ["python", "pyi", "jupyter"]
 [[repos.hooks]]
 id = "ty"
 name = "ty check"
-# --ignore unused-ignore-comment: the lazy mediapipe/cv2 imports in
-# signpy/bench/extract.py carry `ty: ignore[import-not-found]` for envs
-# without the `extract` extra (CI); with the extra installed locally the
-# ignore looks unused. Both states are valid, so the rule is disabled.
-entry = "uv run --locked ty check --ignore unused-ignore-comment"
+entry = "uv run --locked ty check"
 language = "system"
 types_or = ["python", "pyi"]
 pass_filenames = false

@@ -131,10 +131,14 @@ dmypy.json
 .idea
 
 # Data Files
-data
+data/*
 *.joblib
 *.parquet
 *.csv
+# Tracked dataset definition (human-authored ground truth)
+!data/annotations.csv
+!data/urls.txt
+!data/files.csv
 
 # Data Credentials
 *credential*

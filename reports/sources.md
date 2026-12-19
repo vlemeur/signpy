@@ -2,8 +2,8 @@
 
 Public list of the YouTube sources used for the fingerspelling benchmark.
 **TDM exception: EU directive 2019/790, art. 4** (text and data mining for
-research purposes). No facial data: only hand landmarks are extracted
-(MediaPipe Hand Landmarker, Tasks API).
+research purposes). No facial data is stored: videos stay local and are only
+cut into per-letter clips for visual QA (`scripts/cut_clips.py`).
 
 Status: URLs mechanically checked on the day of the search (YouTube metadata:
 title + channel). **Final freeze to be confirmed visually before collection** —
@@ -15,7 +15,7 @@ any change after the freeze must be noted here.
 list and credits: `VIDEOS.md` in their repo). Licenses: 18 videos under the
 standard YouTube license (TDM exception, EU directive 2019/790 art. 4), 1 video
 CC BY. **Each video is cut into 26 segments A→Z** from the manual time
-annotations (`data/annotations.csv`, see `scripts/extract_corpus.py`); eyeball a
+annotations (`data/annotations.csv`, see `scripts/cut_clips.py`); eyeball a
 few segments before the freeze.
 
 | # | Channel (signer) | Video | License |
@@ -74,7 +74,6 @@ few segments before the freeze.
 
 - Any channel can request exclusion: open an « opt-out » issue; the channel is
   added to `data/opt_out.txt`, excluded from any further collection, and its
-  already-collected videos/landmarks are deleted from the local cache and the
-  manifest.
-- Takedown on request: « takedown » issue → removal within 72 h from the cache,
-  the manifest and the list above.
+  already-collected videos and clips are deleted from the local cache.
+- Takedown on request: « takedown » issue → removal within 72 h from the cache
+  and the list above.
