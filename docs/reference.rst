@@ -4,17 +4,23 @@ Reference
 Application
 -----------
 
-.. automodule:: signpy.signstream
+.. automodule:: signpy.app.signstream
    :members:
 
-Paths
------
-
-.. automodule:: signpy.paths
+.. automodule:: signpy.app.paths
    :members:
 
-Plot parameters
----------------
+.. automodule:: signpy.app.plot_params
+   :members:
 
-.. automodule:: signpy.plot_params
+Landmarks
+---------
+
+.. automodule:: signpy.landmarks.scoring
+   :members:
+
+.. automodule:: signpy.landmarks.references
+   :members:
+
+.. automodule:: signpy.landmarks.constants
    :members:

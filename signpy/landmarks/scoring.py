@@ -76,6 +76,24 @@ def normalize_hand(landmarks: np.ndarray) -> np.ndarray:
     return centered
 
 
+def normalize_hand_plain(landmarks: np.ndarray) -> np.ndarray:
+    """Wrist-relative, scale-normalized hand, without rotation or mirroring.
+
+    Unlike :func:`normalize_hand`, the in-plane rotation is left as-is: the
+    wrist-to-middle-MCP direction is noisy across finger poses, so rotating on
+    it hurts cross-signer generalization. Used by the benchmark models.
+    """
+    if landmarks.shape != (HAND_LANDMARKS, 3):
+        msg = f"Expected {HAND_LANDMARKS} landmarks, got shape {landmarks.shape}."
+        raise ValueError(msg)
+    wrist = landmarks[WRIST]
+    scale = np.linalg.norm(landmarks[MIDDLE_MCP] - wrist)
+    if scale < 1e-6:
+        msg = "Hand scale is too small: the wrist and middle MCP landmarks overlap."
+        raise ValueError(msg)
+    return (landmarks - wrist) / scale
+
+
 def finger_deviations(shape_a: np.ndarray, shape_b: np.ndarray) -> dict[str, float]:
     """Return the mean 2D landmark deviation of each finger between two shapes.
 

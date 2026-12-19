@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 import joblib
 import numpy as np
 
-from signpy.constants import PATH_REFERENCES, REFERENCE_STATIC
+from signpy.landmarks.constants import PATH_REFERENCES, REFERENCE_STATIC
 
 
 @dataclass
@@ -22,7 +22,7 @@ class Reference:
 
     def best_static_score(self, sample: np.ndarray) -> int:
         """Return the best static score against the recorded samples."""
-        from signpy.scoring import evaluate_static
+        from signpy.landmarks.scoring import evaluate_static
 
         if self.kind != REFERENCE_STATIC:
             msg = f"Reference {self.name!r} is not static."

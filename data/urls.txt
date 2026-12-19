@@ -1,0 +1,30 @@
+# Sources publiques de référence — alphabet LSF (dactylologie) sur YouTube.
+# Liste gelée par Vincent AVANT la collecte (anti-cherry-picking).
+# Téléchargement MANUEL : nommer chaque fichier <video_id>.mp4 dans data/videos/
+# (le video_id est le dernier segment de l'URL). Le signeur = colonne channel
+# de data/labels.csv. Cette liste sert à remplir source_url dans le manifeste.
+# ATTENTION : les alphabets ASL/BSL sont exclus (signes différents de la LSF).
+
+# --- Liste validée du projet étudiant CentraleSupélec CodeEliott/lsf-alphabet ---
+# 19 vidéos publiques, une personne signant l'alphabet LSF A->Z dans chacune
+# (cf. leur VIDEOS.md). Licences : 1x CC BY (Laura Jauvert), 18x licence YouTube
+# standard sous exception TDM (directive UE 2019/790 art. 4).
+https://www.youtube.com/watch?v=07J8hKW8oj4   # Je m'iniSigne — La dactylologie
+https://www.youtube.com/watch?v=7Q6vO50ryaU   # Clémence Chapotot — Lsf leçon 1 « apprend abc... »
+https://www.youtube.com/watch?v=G_x6WX6kzD4   # Silence ça Signe — La Dactylologie
+https://www.youtube.com/watch?v=HISRNuTnuWQ   # La Boîte à Signes — Alphabet en LSF (ABC)
+https://www.youtube.com/watch?v=H_DZk-fDDV8   # Aymeline LSF — L'alphabet en LSF ! (dactylologie)
+https://www.youtube.com/watch?v=LEGufnt4As8   # Jean Philippe — Alphabet LSF
+https://www.youtube.com/watch?v=OvE_pPXP8Us   # Open you mind — Challenge alphabet LSF avec Julie !
+https://www.youtube.com/watch?v=QrOdNX32HyA   # Sophie Vouzelaud — apprend l'alphabet en langue des signes
+https://www.youtube.com/watch?v=X7IwChDRG-4   # MAE Langue des Signes — La dactylologie française
+https://www.youtube.com/watch?v=XQEFR5YmIP4   # Langue des signes — Alphabet en LSF
+https://www.youtube.com/watch?v=YKDTxvfU_6E   # Mariandy ASMR — Je t'apprends l'alphabet en LSF
+https://www.youtube.com/watch?v=Yz41S3J2MK8   # ANNIE CRÉA PASSION — Cours LSF : l'alphabet LSF + révisions
+https://www.youtube.com/watch?v=ZJ76KuoAiKg   # Walter Learning — Alphabet de la LSF
+https://www.youtube.com/watch?v=d3szrbozIXU   # Marlène Loup — Dactylologie (Alphabet sourd)
+https://www.youtube.com/watch?v=f4lNBEPd_gA   # Langue des Signes avec ELFS — Alphabet LSF : Peux-tu le faire ?
+https://www.youtube.com/watch?v=jg5zXcN2tlY   # CODA — Langue des signes : l'alphabet
+https://www.youtube.com/watch?v=k9MYUafPt4s   # Léa Descamps — APPRENDS L'ALPHABET EN LSF EN QUELQUES MINUTES
+https://www.youtube.com/watch?v=sK3NyDGAO48   # jauvert laura — Alphabet et Chiffres en LSF (CC BY)
+https://www.youtube.com/watch?v=ytC9vbwFiuE   # Dicoplus LSF — Dactylologie point par point

@@ -8,11 +8,8 @@ classifiers = ["Programming Language :: Python :: 3.14"]
 authors = [{ name = "Vincent LE MEUR", email = "vincenlemeur@gmail.com" }]
 requires-python = ">=3.14"
 dependencies = [
-    "pandas>=2.3.3,<4",
     "joblib>=1.5.2,<2",
-    "matplotlib>=3.10.7,<4",
     "plotly>=6.3.1,<7",
-    "kaleido>=1.1.0,<2",
     "pillow>=12,<13",
     "streamlit>=1.50,<2",
     "numpy>=2.5,<3",
@@ -20,6 +17,14 @@ dependencies = [
 
 [project.urls]
 Homepage = "https://github.com/vlemeur/signpy"
+
+# User-run frame dumping for manual annotation (scripts/extract_frames.py).
+# Never installed by CI (`uv sync` skips extras), used via
+# `uv run --locked --extra frames ...`.
+[project.optional-dependencies]
+frames = [
+    "opencv-python-headless>=4.10,<5",
+]
 
 [dependency-groups]
 dev = [
@@ -73,7 +78,7 @@ testpaths = ["tests"]
 [tool.coverage.run]
 branch = true
 source = ["signpy"]
-omit = ["signpy/plot_params.py"]
+omit = ["signpy/app/plot_params.py"]
 
 [tool.coverage.report]
 show_missing = true
