@@ -16,7 +16,12 @@ from signpy.bench.dataset import (
     split_samples,
 )
 from signpy.bench.splits import SPLIT_TRAIN, split_for_signer
-from signpy.landmarks.scoring import HAND_LANDMARKS, normalize_hand_plain
+from signpy.landmarks.scoring import (
+    HAND_LANDMARKS,
+    MIDDLE_MCP,
+    WRIST,
+    normalize_hand_plain,
+)
 
 
 def _fake_hand(seed: int = 0) -> np.ndarray:
@@ -108,6 +113,47 @@ def test_sample_plain_normalizes_every_frame() -> None:
         split=SPLIT_TRAIN,
     )
     np.testing.assert_allclose(moved.plain(), plain, rtol=1e-5, atol=1e-5)
+
+
+def test_sample_plain_motion_preserves_wrist_trajectory() -> None:
+    hand = _fake_hand(0)
+    offsets = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 2.0, 0.0], [3.0, 2.0, 0.0]])
+    frames = np.stack([hand + offset for offset in offsets])
+    sample = Sample(
+        video_id="vid",
+        signer="vid",
+        letter="J",
+        frames=frames,
+        split=SPLIT_TRAIN,
+    )
+    features = sample.plain_motion()
+    assert features.shape == (4, HAND_LANDMARKS * 3 + 2)
+    np.testing.assert_allclose(features[:, :63], sample.plain().reshape(4, 63))
+    scale = np.linalg.norm(hand[MIDDLE_MCP] - hand[WRIST])
+    expected_trajectory = (offsets[:, :2] - offsets[:, :2].mean(axis=0)) / scale
+    np.testing.assert_allclose(features[:, 63:], expected_trajectory)
+
+    # The static clip has exactly the same per-frame normalized hand shapes,
+    # but no wrist trajectory: motion features must distinguish the two.
+    static = Sample(
+        video_id="vid",
+        signer="vid",
+        letter="J",
+        frames=np.stack([hand for _ in offsets]),
+        split=SPLIT_TRAIN,
+    )
+    np.testing.assert_allclose(static.plain(), sample.plain())
+    np.testing.assert_allclose(static.plain_motion()[:, 63:], 0.0, atol=1e-7)
+    assert not np.allclose(static.plain_motion()[:, 63:], features[:, 63:])
+
+    moved = Sample(
+        video_id="vid",
+        signer="vid",
+        letter="J",
+        frames=frames * 2.5 + np.array([3.0, -2.0, 0.5]),
+        split=SPLIT_TRAIN,
+    )
+    np.testing.assert_allclose(moved.plain_motion(), features, rtol=1e-5, atol=1e-5)
 
 
 def test_load_dataset_reads_every_annotated_clip(tmp_path) -> None:

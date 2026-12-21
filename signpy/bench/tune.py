@@ -12,15 +12,19 @@ Usage (user-run)::
 
     uv run --locked python -m signpy.bench.tune --model mlp --trials 30
     uv run --locked python -m signpy.bench.tune --model gru --trials 15
+    uv run --locked python -m signpy.bench.tune --model gru_motion --trials 30
     uv run --locked python -m signpy.bench.tune --model histgb --trials 30
 
-The best hyperparameters are printed and written to ``<root>/tuning_<model>.json``
-(local cache, never committed). Every trial is also tracked in MLflow under
-``<root>/mlflow.db`` (SQLite backend, one run per trial: hyperparameters,
-per-fold scores and the mean objective), comparable in the UI::
+The best hyperparameters across all batches are printed and written to
+``<root>/tuning_<model>.json`` (local cache, never committed). Studies persist
+in ``<root>/optuna.db``: rerunning a command appends trials instead of starting
+over. Finished runs already present in ``<root>/mlflow.db`` are imported once
+so earlier batches also contribute to the best score. Every trial is tracked
+in MLflow (SQLite backend, one run per trial: hyperparameters, per-fold scores
+and the mean objective), comparable in the UI::
 
-    just tune mlp 30       # run a study
-    just mlflow-ui         # http://localhost:5000
+    just tune gru_motion 30  # run or resume a study
+    just mlflow-ui           # http://localhost:5000
 
 The test split stays sealed: once the best parameters are chosen, score them
 once with ``python -m signpy.bench``.
@@ -39,24 +43,31 @@ import mlflow
 import numpy as np
 import optuna
 from joblib import Parallel, delayed
+from optuna.distributions import (
+    BaseDistribution,
+    CategoricalDistribution,
+    FloatDistribution,
+    IntDistribution,
+)
 
-from signpy.bench.dataset import Sample, load_dataset
+from signpy.bench.dataset import Sample, load_dataset, model_features
 from signpy.bench.metrics import macro_accuracy
 from signpy.bench.models import build_model
 from signpy.bench.splits import SPLIT_TEST
 
-TUNABLE_MODELS = ("mlp", "gru", "histgb")
+TUNABLE_MODELS = ("mlp", "gru", "gru_motion", "histgb")
 
 
 @dataclass
 class Clip:
-    """One clip's normalized features, label and signer, computed once.
+    """One clip's model-ready features, label and signer, computed once.
 
-    Folds and trials reuse these features: normalizing landmarks (``plain()``)
-    is expensive and must not be redone for every fold of every trial.
+    Folds and trials reuse these features: normalizing landmarks (``plain()``
+    or ``plain_motion()``) is expensive and must not be redone for every fold
+    of every trial.
     """
 
-    features: np.ndarray  # (n_frames, 21, 3) normalized landmarks
+    features: np.ndarray  # (n_frames, 21, 3) or (n_frames, 65) for gru_motion
     label: int
     signer: str
 
@@ -66,10 +77,10 @@ def tuning_pool(samples: list[Sample]) -> list[Sample]:
     return [sample for sample in samples if sample.split != SPLIT_TEST]
 
 
-def prepare_clips(samples: list[Sample]) -> list[Clip]:
-    """Normalize every clip of the pool once, upfront."""
+def prepare_clips(samples: list[Sample], model: str | None = None) -> list[Clip]:
+    """Compute every clip's model-specific features once, upfront."""
     return [
-        Clip(features=sample.plain(), label=sample.label, signer=sample.signer)
+        Clip(features=model_features(sample, model), label=sample.label, signer=sample.signer)
         for sample in samples
     ]
 
@@ -90,31 +101,160 @@ def signer_folds(clips: list[Clip]) -> list[tuple[list[Clip], list[Clip]]]:
     ]
 
 
-def suggest_params(trial: optuna.Trial, model: str) -> dict:
-    """Suggest one hyperparameter set for ``model``."""
+def search_space(model: str) -> dict[str, BaseDistribution]:
+    """Return the hyperparameter distributions for ``model``."""
     if model == "mlp":
         return {
-            "hidden": trial.suggest_int("hidden", 32, 256, log=True),
-            "epochs": trial.suggest_int("epochs", 20, 80),
-            "lr": trial.suggest_float("lr", 1e-4, 1e-2, log=True),
-            "batch_size": trial.suggest_categorical("batch_size", [16, 32, 64]),
+            "hidden": IntDistribution(32, 256, log=True),
+            "epochs": IntDistribution(20, 80),
+            "lr": FloatDistribution(1e-4, 1e-2, log=True),
+            "batch_size": CategoricalDistribution([16, 32, 64]),
         }
     if model == "gru":
         return {
-            "hidden": trial.suggest_int("hidden", 16, 128, log=True),
-            "epochs": trial.suggest_int("epochs", 15, 60),
-            "lr": trial.suggest_float("lr", 1e-4, 1e-2, log=True),
-            "batch_size": trial.suggest_categorical("batch_size", [4, 8, 16]),
+            "hidden": IntDistribution(16, 128, log=True),
+            "epochs": IntDistribution(15, 60),
+            "lr": FloatDistribution(1e-4, 1e-2, log=True),
+            "batch_size": CategoricalDistribution([4, 8, 16]),
+        }
+    if model == "gru_motion":
+        return {
+            "hidden": IntDistribution(16, 256, log=True),
+            "epochs": IntDistribution(15, 80),
+            "lr": FloatDistribution(1e-4, 1e-2, log=True),
+            "batch_size": CategoricalDistribution([4, 8, 16]),
+            "weight_decay": FloatDistribution(1e-6, 1e-1, log=True),
         }
     if model == "histgb":
         return {
-            "learning_rate": trial.suggest_float("learning_rate", 0.01, 0.3, log=True),
-            "max_iter": trial.suggest_int("max_iter", 50, 200),
-            "max_leaf_nodes": trial.suggest_int("max_leaf_nodes", 7, 63, log=True),
-            "l2_regularization": trial.suggest_float("l2_regularization", 1e-3, 10.0, log=True),
+            "learning_rate": FloatDistribution(0.01, 0.3, log=True),
+            "max_iter": IntDistribution(50, 200),
+            "max_leaf_nodes": IntDistribution(7, 63, log=True),
+            "l2_regularization": FloatDistribution(1e-3, 10.0, log=True),
         }
     msg = f"No search space defined for model {model!r}. Expected one of {TUNABLE_MODELS}."
     raise ValueError(msg)
+
+
+def suggest_params(trial: optuna.Trial, model: str) -> dict:
+    """Suggest one hyperparameter set for ``model``."""
+    params = {}
+    for name, distribution in search_space(model).items():
+        if isinstance(distribution, IntDistribution):
+            params[name] = trial.suggest_int(
+                name,
+                distribution.low,
+                distribution.high,
+                step=distribution.step,
+                log=distribution.log,
+            )
+        elif isinstance(distribution, FloatDistribution):
+            params[name] = trial.suggest_float(
+                name,
+                distribution.low,
+                distribution.high,
+                step=distribution.step,
+                log=distribution.log,
+            )
+        elif isinstance(distribution, CategoricalDistribution):
+            params[name] = trial.suggest_categorical(name, distribution.choices)
+        else:
+            msg = f"Unsupported distribution for parameter {name!r}: {distribution!r}"
+            raise TypeError(msg)
+    return params
+
+
+def open_study(model: str, root: Path, seed: int) -> optuna.Study:
+    """Open or create the persistent Optuna study for ``model``."""
+    return optuna.create_study(
+        study_name=f"signpy-{model}",
+        storage=f"sqlite:///{root / 'optuna.db'}",
+        direction="maximize",
+        sampler=optuna.samplers.TPESampler(seed=seed),
+        load_if_exists=True,
+    )
+
+
+def _mlflow_params(raw_params: dict[str, str], distributions: dict[str, BaseDistribution]) -> dict:
+    """Convert MLflow string parameters back to their Optuna types."""
+    if set(raw_params) != set(distributions):
+        msg = (
+            f"MLflow parameters {sorted(raw_params)} do not match the search space "
+            f"{sorted(distributions)}."
+        )
+        raise ValueError(msg)
+    params = {}
+    for name, distribution in distributions.items():
+        raw = raw_params[name]
+        if isinstance(distribution, IntDistribution):
+            params[name] = int(raw)
+        elif isinstance(distribution, FloatDistribution):
+            params[name] = float(raw)
+        elif isinstance(distribution, CategoricalDistribution):
+            params[name] = next(
+                (choice for choice in distribution.choices if str(choice) == raw),
+                raw,
+            )
+        else:
+            msg = f"Unsupported distribution for parameter {name!r}: {distribution!r}"
+            raise TypeError(msg)
+    return params
+
+
+def import_mlflow_trials(
+    study: optuna.Study,
+    client: mlflow.tracking.MlflowClient,
+    experiment_id: str,
+    model: str,
+) -> int:
+    """Append finished historical MLflow runs that are absent from ``study``.
+
+    Runs produced by a persistent study carry an ``optuna_study`` tag and are
+    skipped. Other runs are imported once, identified by their MLflow run UUID,
+    so existing history contributes to the best score without being duplicated.
+    """
+    distributions = search_space(model)
+    imported_ids = {
+        str(trial.system_attrs["mlflow_run_uuid"])
+        for trial in study.trials
+        if "mlflow_run_uuid" in trial.system_attrs
+    }
+    runs = []
+    page_token: str | None = None
+    while True:
+        page = client.search_runs(
+            [experiment_id],
+            max_results=1000,
+            page_token=page_token,
+        )
+        runs.extend(page)
+        page_token = page.token
+        if not page_token:
+            break
+
+    imported = 0
+    for run in sorted(runs, key=lambda item: item.info.start_time):
+        run_id = run.info.run_id
+        if run_id in imported_ids or "optuna_study" in run.data.tags:
+            continue
+        value = run.data.metrics.get("macro_top1_loso")
+        if run.info.status != "FINISHED" or value is None:
+            continue
+        try:
+            trial = optuna.trial.create_trial(
+                state=optuna.trial.TrialState.COMPLETE,
+                value=float(value),
+                params=_mlflow_params(run.data.params, distributions),
+                distributions=distributions,
+                system_attrs={"mlflow_run_uuid": run_id},
+            )
+        except ValueError as error:
+            msg = f"Cannot import MLflow run {run.info.run_name!r}: {error}"
+            raise ValueError(msg) from error
+        study.add_trial(trial)
+        imported_ids.add(run_id)
+        imported += 1
+    return imported
 
 
 def score_fold(
@@ -152,6 +292,7 @@ def make_objective(
     seed: int,
     track: bool = False,
     jobs: int = 1,
+    run_tags: dict[str, str] | None = None,
 ) -> Callable[[optuna.Trial], float]:
     """Build the Optuna objective: mean macro top-1 across the signer folds.
 
@@ -165,7 +306,10 @@ def make_objective(
     def objective(trial: optuna.Trial) -> float:
         params = suggest_params(trial, model)
         context = (
-            mlflow.start_run(run_name=f"{model}-trial-{trial.number}")
+            mlflow.start_run(
+                run_name=f"{model}-trial-{trial.number}",
+                tags=run_tags,
+            )
             if track
             else contextlib.nullcontext()
         )
@@ -210,40 +354,58 @@ def main(argv: list[str] | None = None) -> int:
 
     samples = load_dataset(args.root / "annotations.csv", args.root / "landmarks")
     pool = tuning_pool(samples)
-    folds = signer_folds(prepare_clips(pool))
+    folds = signer_folds(prepare_clips(pool, args.model))
     print(
         f"tuning {args.model}: {len(pool)} clips from {len(folds)} signers, "
-        f"{len(folds)} folds per trial on {jobs} job(s), {args.trials} trials "
+        f"{len(folds)} folds per trial on {jobs} job(s), {args.trials} new trials "
         f"({len(folds) * args.trials} fits total)"
     )
 
-    sampler = optuna.samplers.TPESampler(seed=args.seed)
-    study = optuna.create_study(direction="maximize", sampler=sampler)
     mlflow.set_tracking_uri(f"sqlite:///{args.root / 'mlflow.db'}")
-    mlflow.set_experiment(f"signpy-{args.model}")
+    experiment = mlflow.set_experiment(f"signpy-{args.model}")
+    study = open_study(args.model, args.root, args.seed)
+    imported = import_mlflow_trials(
+        study,
+        mlflow.tracking.MlflowClient(),
+        experiment.experiment_id,
+        args.model,
+    )
+    if study.trials:
+        print(
+            f"resuming {study.study_name}: {len(study.trials)} existing trials "
+            f"({imported} imported from MLflow)"
+        )
     study.optimize(
-        make_objective(args.model, folds, args.seed, track=True, jobs=jobs),
+        make_objective(
+            args.model,
+            folds,
+            args.seed,
+            track=True,
+            jobs=jobs,
+            run_tags={"optuna_study": study.study_name},
+        ),
         n_trials=args.trials,
     )
 
     print(f"\nbest macro top-1 (leave-one-signer-out): {study.best_value:.3f}")
     print("best params:", json.dumps(study.best_params))
     output = args.root / f"tuning_{args.model}.json"
-    output.write_text(
-        json.dumps(
-            {
-                "model": args.model,
-                "trials": args.trials,
-                "seed": args.seed,
-                "folds": len(folds),
-                "best_value": study.best_value,
-                "best_params": study.best_params,
-            },
-            indent=2,
-        ),
-        encoding="utf-8",
+    payload = json.dumps(
+        {
+            "model": args.model,
+            "trials": len(study.trials),
+            "batch_trials": args.trials,
+            "seed": args.seed,
+            "folds": len(folds),
+            "best_value": study.best_value,
+            "best_params": study.best_params,
+        },
+        indent=2,
     )
-    print(f"saved to {output}")
+    temporary = output.with_name(output.name + ".tmp")
+    temporary.write_text(payload, encoding="utf-8")
+    temporary.replace(output)
+    print(f"saved to {output} ({len(study.trials)} total trials)")
     return 0
 
 

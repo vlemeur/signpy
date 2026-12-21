@@ -61,8 +61,9 @@ install-kernel:
 docker:
     sh .streamlit/build.sh
 
-# Run an Optuna tuning study for one model (mlp, gru, histgb), tracked in MLflow
-# Usage: just tune mlp 30      # or: just tune gru 15 4  (4 parallel folds)
+# Run or resume an Optuna study for one model (mlp, gru, gru_motion, histgb)
+# Trials persist in data/optuna.db and are tracked in MLflow
+# Usage: just tune mlp 30      # or: just tune gru_motion 30 4  (4 parallel folds)
 tune model trials="20" jobs="0":
     uv run --locked python -m signpy.bench.tune --model {{model}} --trials {{trials}} --jobs {{jobs}}
 

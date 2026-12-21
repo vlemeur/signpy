@@ -10,10 +10,10 @@ re-scoring the same dataset to tune on the test is blocked.
 CLI (user-run, after landmark extraction)::
 
     uv run --locked python -m signpy.bench --root data --split validation \
-        --models chance prototype logreg randomforest histgb mlp gru \
+        --models chance prototype logreg randomforest histgb mlp gru gru_motion \
         --bench validation --report reports/validation.md
     uv run --locked python -m signpy.bench --root data --split test \
-        --models chance prototype logreg randomforest histgb mlp gru \
+        --models chance prototype logreg randomforest histgb mlp gru gru_motion \
         --bench test --report reports/test.md
 """
 
@@ -26,7 +26,14 @@ from pathlib import Path
 
 import numpy as np
 
-from signpy.bench.dataset import LETTERS, NUM_CLASSES, Sample, load_dataset, split_samples
+from signpy.bench.dataset import (
+    LETTERS,
+    NUM_CLASSES,
+    Sample,
+    load_dataset,
+    model_features,
+    split_samples,
+)
 from signpy.bench.metrics import accuracy, confusion_matrix, macro_accuracy, per_letter_accuracy
 from signpy.bench.models import MODEL_NAMES, Model, build_model
 from signpy.bench.splits import (
@@ -57,7 +64,7 @@ class BenchResult:
 def evaluate_model(model: Model, samples: list[Sample], bench: str, split: str) -> BenchResult:
     """Score a fitted model on samples; every number is labeled bench + split."""
     y_true = [sample.label for sample in samples]
-    y_pred = [model.predict(sample.plain()) for sample in samples]
+    y_pred = [model.predict(model_features(sample, model.name)) for sample in samples]
     return BenchResult(
         bench=bench,
         split=split,
@@ -148,12 +155,15 @@ def score_split(
     fingerprint = dataset_fingerprint(annotations_path, landmarks_dir)
     if split == SPLIT_TEST:
         assert_test_not_scored(root, fingerprint, model_names, force_test)
-    train_sequences = [sample.plain() for sample in train]
     train_labels = [sample.label for sample in train]
+    train_features: dict[bool, list[np.ndarray]] = {}
     results = []
     for name in model_names:
+        use_motion = name == "gru_motion"
+        if use_motion not in train_features:
+            train_features[use_motion] = [model_features(sample, name) for sample in train]
         model = build_model(name, seed=seed)
-        model.fit(train_sequences, train_labels)
+        model.fit(train_features[use_motion], train_labels)
         results.append(evaluate_model(model, target, bench, split))
     if split == SPLIT_TEST:
         marker = _load_marker(root)

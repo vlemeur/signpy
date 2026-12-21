@@ -114,6 +114,26 @@ def test_new_dataset_content_allows_a_new_test_scoring(tmp_path) -> None:
     assert results[0].bench == "t2"
 
 
+def test_score_split_uses_motion_features_for_gru_motion(tmp_path, monkeypatch) -> None:
+    _write_dataset(tmp_path, _fake_signers())
+    seen = {}
+
+    class FakeModel:
+        name = "gru_motion"
+
+        def fit(self, sequences, labels) -> None:
+            seen["fit"] = sequences[0].shape
+
+        def predict(self, sequence) -> int:
+            seen["predict"] = sequence.shape
+            return 0
+
+    monkeypatch.setattr("signpy.bench.run.build_model", lambda name, seed=0: FakeModel())
+    results = score_split(tmp_path, "validation", model_names=["gru_motion"])
+    assert seen == {"fit": (4, 65), "predict": (4, 65)}
+    assert results[0].model == "gru_motion"
+
+
 def test_render_report_cites_bench_and_split(tmp_path) -> None:
     _write_dataset(tmp_path, _fake_signers())
     results = score_split(tmp_path, "validation", model_names=["prototype"], bench="t1")
