@@ -162,10 +162,18 @@ def extract_clip(
 
     ``landmarker`` is a Hand Landmarker in VIDEO mode; when None, one is
     created from ``model_path`` (downloading the model on first use).
+
+    Raises ``ValueError`` when no frame can be decoded at all (missing file,
+    unreadable video): an empty result would otherwise look like a clip where
+    no hand was ever detected.
     """
     if landmarker is None:
         landmarker = create_landmarker(model_path)
-    return detect_frames(_iter_clip_images(Path(clip_path)), landmarker)
+    result = detect_frames(_iter_clip_images(Path(clip_path)), landmarker)
+    if result.n_video_frames == 0:
+        msg = f"No frame decoded from {clip_path}: file missing or unreadable video."
+        raise ValueError(msg)
+    return result
 
 
 def save_result(result: ExtractionResult, path: Path) -> None:

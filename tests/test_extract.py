@@ -170,6 +170,13 @@ def test_ensure_model_rejects_a_too_small_download(tmp_path, monkeypatch) -> Non
     assert not path.exists()
 
 
+def test_extract_clip_rejects_an_unreadable_video(tmp_path) -> None:
+    from signpy.bench.extract import extract_clip
+
+    with pytest.raises(ValueError, match="No frame decoded"):
+        extract_clip(tmp_path / "missing.mp4", landmarker=FakeLandmarker())
+
+
 def test_extraction_result_counters() -> None:
     result = ExtractionResult(
         frames=np.zeros((3, HAND_LANDMARKS, 3)),
