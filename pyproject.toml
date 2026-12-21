@@ -13,6 +13,7 @@ dependencies = [
     "pillow>=12,<13",
     "streamlit>=1.50,<2",
     "numpy>=2.5,<3",
+    "scikit-learn>=1.7,<2",
 ]
 
 [project.urls]
@@ -30,6 +31,11 @@ frames = [
 extract = [
     "mediapipe>=0.10.14,<1",
     "opencv-python-headless>=4.10,<5",
+]
+# M5/M6 benchmark models (PyTorch). Heavy wheel: never installed by CI,
+# used via `uv run --locked --extra torch ...`.
+torch = [
+    "torch>=2.9,<3",
 ]
 
 [dependency-groups]
