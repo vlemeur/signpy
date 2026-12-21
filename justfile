@@ -62,9 +62,9 @@ docker:
     sh .streamlit/build.sh
 
 # Run an Optuna tuning study for one model (mlp, gru, histgb), tracked in MLflow
-# Usage: just tune mlp 30
-tune model trials="20":
-    uv run --locked python -m signpy.bench.tune --model {{model}} --trials {{trials}}
+# Usage: just tune mlp 30      # or: just tune gru 15 4  (4 parallel folds)
+tune model trials="20" jobs="0":
+    uv run --locked python -m signpy.bench.tune --model {{model}} --trials {{trials}} --jobs {{jobs}}
 
 # Launch the MLflow UI to compare tuning runs (http://localhost:5000)
 mlflow-ui:

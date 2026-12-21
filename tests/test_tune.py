@@ -97,6 +97,27 @@ def test_objective_returns_a_bounded_score(tmp_path, monkeypatch) -> None:
     assert 0.0 <= study.best_value <= 1.0
 
 
+def test_parallel_folds_match_sequential(tmp_path, monkeypatch) -> None:
+    """Parallel folds (jobs=2) must give exactly the sequential scores.
+
+    Same fixed params, same model seed: parallelism changes nothing but speed.
+    """
+    monkeypatch.setattr("signpy.bench.tune.suggest_params", _fast_params)
+    write_synthetic_dataset(tmp_path, letters="ABCDE", n_frames=3)
+    samples = load_dataset(tmp_path / "annotations.csv", tmp_path / "landmarks")
+    signers = sorted({sample.signer for sample in samples})[:3]
+    pool = [sample for sample in samples if sample.signer in signers]
+    folds = signer_folds(prepare_clips(pool))
+
+    def run(jobs: int) -> float:
+        objective = make_objective("histgb", folds, seed=0, jobs=jobs)
+        study = optuna.create_study(direction="maximize")
+        study.optimize(objective, n_trials=1)
+        return study.best_value
+
+    assert run(jobs=2) == pytest.approx(run(jobs=1))
+
+
 def test_tracked_objective_logs_mlflow_runs(tmp_path, monkeypatch) -> None:
     """With track=True, each trial leaves an MLflow run with params and metrics."""
     import mlflow

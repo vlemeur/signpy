@@ -29,6 +29,7 @@ once with ``python -m signpy.bench``.
 import argparse
 import contextlib
 import json
+import os
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -37,6 +38,7 @@ from pathlib import Path
 import mlflow
 import numpy as np
 import optuna
+from joblib import Parallel, delayed
 
 from signpy.bench.dataset import Sample, load_dataset
 from signpy.bench.metrics import macro_accuracy
@@ -115,13 +117,49 @@ def suggest_params(trial: optuna.Trial, model: str) -> dict:
     raise ValueError(msg)
 
 
+def score_fold(
+    model: str,
+    params: dict,
+    seed: int,
+    train: list[Clip],
+    held_out: list[Clip],
+    limit_threads: bool = False,
+) -> float:
+    """Fit one fold and return its macro top-1 on the held-out signer.
+
+    With ``limit_threads=True`` (used in parallel workers), intra-fit threading
+    is capped to 1 so concurrent workers do not oversubscribe the cores.
+    """
+    if limit_threads:
+        import torch
+        from threadpoolctl import threadpool_limits
+
+        torch.set_num_threads(1)
+        context = threadpool_limits(limits=1)
+    else:
+        context = contextlib.nullcontext()
+    with context:
+        fitted = build_model(model, seed=seed, **params)
+        fitted.fit([clip.features for clip in train], [clip.label for clip in train])
+        y_true = [clip.label for clip in held_out]
+        y_pred = [fitted.predict(clip.features) for clip in held_out]
+    return macro_accuracy(y_true, y_pred)
+
+
 def make_objective(
-    model: str, folds: list[tuple[list[Clip], list[Clip]]], seed: int, track: bool = False
+    model: str,
+    folds: list[tuple[list[Clip], list[Clip]]],
+    seed: int,
+    track: bool = False,
+    jobs: int = 1,
 ) -> Callable[[optuna.Trial], float]:
     """Build the Optuna objective: mean macro top-1 across the signer folds.
 
-    With ``track=True``, each trial is logged as an MLflow run (hyperparameters,
-    per-fold scores, mean objective) in the currently configured experiment.
+    Folds are independent: with ``jobs > 1`` they are fitted in parallel
+    worker processes (joblib), with identical results — same seeds, same fold
+    order. MLflow logging stays in the parent process, so tracking is never
+    written concurrently. With ``track=True``, each trial is logged as an
+    MLflow run (hyperparameters, per-fold scores, mean objective).
     """
 
     def objective(trial: optuna.Trial) -> float:
@@ -134,14 +172,16 @@ def make_objective(
         with context:
             if track:
                 mlflow.log_params(params)
-            scores = []
-            for fold_index, (train, held_out) in enumerate(folds):
-                fitted = build_model(model, seed=seed, **params)
-                fitted.fit([clip.features for clip in train], [clip.label for clip in train])
-                y_true = [clip.label for clip in held_out]
-                y_pred = [fitted.predict(clip.features) for clip in held_out]
-                score = macro_accuracy(y_true, y_pred)
-                scores.append(score)
+            if jobs == 1:
+                scores = [
+                    score_fold(model, params, seed, train, held_out) for train, held_out in folds
+                ]
+            else:
+                scores = Parallel(n_jobs=jobs)(
+                    delayed(score_fold)(model, params, seed, train, held_out, limit_threads=True)
+                    for train, held_out in folds
+                )
+            for fold_index, score in enumerate(scores):
                 if track:
                     mlflow.log_metric("fold_macro_top1", score, step=fold_index)
             mean_score = float(np.mean(scores))
@@ -159,14 +199,21 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--trials", type=int, default=20)
     parser.add_argument("--root", type=Path, default=Path("data"))
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument(
+        "--jobs",
+        type=int,
+        default=0,
+        help="parallel folds per trial (0 = all cores, 1 = sequential)",
+    )
     args = parser.parse_args(argv)
+    jobs = args.jobs or os.cpu_count() or 1
 
     samples = load_dataset(args.root / "annotations.csv", args.root / "landmarks")
     pool = tuning_pool(samples)
     folds = signer_folds(prepare_clips(pool))
     print(
         f"tuning {args.model}: {len(pool)} clips from {len(folds)} signers, "
-        f"{len(folds)} folds per trial, {args.trials} trials "
+        f"{len(folds)} folds per trial on {jobs} job(s), {args.trials} trials "
         f"({len(folds) * args.trials} fits total)"
     )
 
@@ -174,7 +221,10 @@ def main(argv: list[str] | None = None) -> int:
     study = optuna.create_study(direction="maximize", sampler=sampler)
     mlflow.set_tracking_uri(f"sqlite:///{args.root / 'mlflow.db'}")
     mlflow.set_experiment(f"signpy-{args.model}")
-    study.optimize(make_objective(args.model, folds, args.seed, track=True), n_trials=args.trials)
+    study.optimize(
+        make_objective(args.model, folds, args.seed, track=True, jobs=jobs),
+        n_trials=args.trials,
+    )
 
     print(f"\nbest macro top-1 (leave-one-signer-out): {study.best_value:.3f}")
     print("best params:", json.dumps(study.best_params))
