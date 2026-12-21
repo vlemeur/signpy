@@ -25,6 +25,12 @@ Homepage = "https://github.com/vlemeur/signpy"
 frames = [
     "opencv-python-headless>=4.10,<5",
 ]
+# User-run landmark extraction (scripts/extract_landmarks.py).
+# Never installed by CI, used via `uv run --locked --extra extract ...`.
+extract = [
+    "mediapipe>=0.10.14,<1",
+    "opencv-python-headless>=4.10,<5",
+]
 
 [dependency-groups]
 dev = [
