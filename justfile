@@ -60,3 +60,12 @@ install-kernel:
 # Build and run the Docker application
 docker:
     sh .streamlit/build.sh
+
+# Run an Optuna tuning study for one model (mlp, gru, histgb), tracked in MLflow
+# Usage: just tune mlp 30
+tune model trials="20":
+    uv run --locked python -m signpy.bench.tune --model {{model}} --trials {{trials}}
+
+# Launch the MLflow UI to compare tuning runs (http://localhost:5000)
+mlflow-ui:
+    uv run --locked mlflow ui --backend-store-uri sqlite:///data/mlflow.db --port 5000

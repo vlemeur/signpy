@@ -16,6 +16,8 @@ dependencies = [
     "scikit-learn>=1.7,<2",
     "mediapipe>=0.10.14,<1",
     "torch>=2.9,<3",
+    "optuna>=4.0,<5",
+    "mlflow>=3.0,<4",
 ]
 
 [project.urls]
