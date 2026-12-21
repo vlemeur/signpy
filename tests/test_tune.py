@@ -8,7 +8,9 @@ from signpy.bench.dataset import Sample, load_dataset
 from signpy.bench.splits import SPLIT_TEST, SPLIT_TRAIN, SPLIT_VALIDATION
 from signpy.bench.synth import write_synthetic_dataset
 from signpy.bench.tune import (
+    Clip,
     make_objective,
+    prepare_clips,
     signer_folds,
     suggest_params,
     tuning_pool,
@@ -26,6 +28,10 @@ def _sample(signer: str, split: str, letter: str = "A") -> Sample:
     )
 
 
+def _clip(signer: str) -> Clip:
+    return Clip(features=np.zeros((2, HAND_LANDMARKS, 3)), label=0, signer=signer)
+
+
 def test_tuning_pool_excludes_the_test_split() -> None:
     samples = [
         _sample("a", SPLIT_TRAIN),
@@ -37,22 +43,18 @@ def test_tuning_pool_excludes_the_test_split() -> None:
 
 
 def test_signer_folds_hold_out_each_signer_exactly_once() -> None:
-    samples = [
-        _sample("alice", SPLIT_TRAIN),
-        _sample("bob", SPLIT_TRAIN),
-        _sample("carol", SPLIT_VALIDATION),
-    ]
-    folds = signer_folds(samples)
+    clips = [_clip("alice"), _clip("bob"), _clip("carol")]
+    folds = signer_folds(clips)
     assert len(folds) == 3
     held_out_signers = []
     for train, held_out in folds:
-        train_signers = {sample.signer for sample in train}
-        held_out_signers_in_fold = {sample.signer for sample in held_out}
+        train_signers = {clip.signer for clip in train}
+        held_out_signers_in_fold = {clip.signer for clip in held_out}
         # No signer on both sides: no frame leakage across the fold.
         assert train_signers.isdisjoint(held_out_signers_in_fold)
         assert len(held_out_signers_in_fold) == 1
         held_out_signers.extend(held_out_signers_in_fold)
-        assert len(train) + len(held_out) == len(samples)
+        assert len(train) + len(held_out) == len(clips)
     assert sorted(held_out_signers) == ["alice", "bob", "carol"]
 
 
@@ -85,7 +87,7 @@ def test_objective_returns_a_bounded_score(tmp_path, monkeypatch) -> None:
     # Keep 3 signers so the study stays fast: 3 folds per trial.
     signers = sorted({sample.signer for sample in samples})[:3]
     pool = [sample for sample in samples if sample.signer in signers]
-    folds = signer_folds(pool)
+    folds = signer_folds(prepare_clips(pool))
     assert len(folds) == 3
 
     objective = make_objective("histgb", folds, seed=0)
@@ -104,7 +106,7 @@ def test_tracked_objective_logs_mlflow_runs(tmp_path, monkeypatch) -> None:
     samples = load_dataset(tmp_path / "annotations.csv", tmp_path / "landmarks")
     signers = sorted({sample.signer for sample in samples})[:2]
     pool = [sample for sample in samples if sample.signer in signers]
-    folds = signer_folds(pool)
+    folds = signer_folds(prepare_clips(pool))
 
     mlflow.set_tracking_uri(f"sqlite:///{tmp_path / 'mlflow.db'}")
     mlflow.set_experiment("test-tuning")

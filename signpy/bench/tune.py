@@ -31,6 +31,7 @@ import contextlib
 import json
 import sys
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 import mlflow
@@ -45,22 +46,43 @@ from signpy.bench.splits import SPLIT_TEST
 TUNABLE_MODELS = ("mlp", "gru", "histgb")
 
 
+@dataclass
+class Clip:
+    """One clip's normalized features, label and signer, computed once.
+
+    Folds and trials reuse these features: normalizing landmarks (``plain()``)
+    is expensive and must not be redone for every fold of every trial.
+    """
+
+    features: np.ndarray  # (n_frames, 21, 3) normalized landmarks
+    label: int
+    signer: str
+
+
 def tuning_pool(samples: list[Sample]) -> list[Sample]:
     """Return the tuning pool: train + validation signers, never the test split."""
     return [sample for sample in samples if sample.split != SPLIT_TEST]
 
 
-def signer_folds(samples: list[Sample]) -> list[tuple[list[Sample], list[Sample]]]:
+def prepare_clips(samples: list[Sample]) -> list[Clip]:
+    """Normalize every clip of the pool once, upfront."""
+    return [
+        Clip(features=sample.plain(), label=sample.label, signer=sample.signer)
+        for sample in samples
+    ]
+
+
+def signer_folds(clips: list[Clip]) -> list[tuple[list[Clip], list[Clip]]]:
     """Return leave-one-signer-out ``(train, held_out)`` folds.
 
     Every signer of the pool is held out exactly once, and a signer never
     appears on both sides of a fold, so no frame leaks across the split.
     """
-    signers = sorted({sample.signer for sample in samples})
+    signers = sorted({clip.signer for clip in clips})
     return [
         (
-            [sample for sample in samples if sample.signer != held_out],
-            [sample for sample in samples if sample.signer == held_out],
+            [clip for clip in clips if clip.signer != held_out],
+            [clip for clip in clips if clip.signer == held_out],
         )
         for held_out in signers
     ]
@@ -85,7 +107,7 @@ def suggest_params(trial: optuna.Trial, model: str) -> dict:
     if model == "histgb":
         return {
             "learning_rate": trial.suggest_float("learning_rate", 0.01, 0.3, log=True),
-            "max_iter": trial.suggest_int("max_iter", 50, 300),
+            "max_iter": trial.suggest_int("max_iter", 50, 200),
             "max_leaf_nodes": trial.suggest_int("max_leaf_nodes", 7, 63, log=True),
             "l2_regularization": trial.suggest_float("l2_regularization", 1e-3, 10.0, log=True),
         }
@@ -94,7 +116,7 @@ def suggest_params(trial: optuna.Trial, model: str) -> dict:
 
 
 def make_objective(
-    model: str, folds: list[tuple[list[Sample], list[Sample]]], seed: int, track: bool = False
+    model: str, folds: list[tuple[list[Clip], list[Clip]]], seed: int, track: bool = False
 ) -> Callable[[optuna.Trial], float]:
     """Build the Optuna objective: mean macro top-1 across the signer folds.
 
@@ -115,9 +137,9 @@ def make_objective(
             scores = []
             for fold_index, (train, held_out) in enumerate(folds):
                 fitted = build_model(model, seed=seed, **params)
-                fitted.fit([sample.plain() for sample in train], [sample.label for sample in train])
-                y_true = [sample.label for sample in held_out]
-                y_pred = [fitted.predict(sample.plain()) for sample in held_out]
+                fitted.fit([clip.features for clip in train], [clip.label for clip in train])
+                y_true = [clip.label for clip in held_out]
+                y_pred = [fitted.predict(clip.features) for clip in held_out]
                 score = macro_accuracy(y_true, y_pred)
                 scores.append(score)
                 if track:
@@ -141,7 +163,7 @@ def main(argv: list[str] | None = None) -> int:
 
     samples = load_dataset(args.root / "annotations.csv", args.root / "landmarks")
     pool = tuning_pool(samples)
-    folds = signer_folds(pool)
+    folds = signer_folds(prepare_clips(pool))
     print(
         f"tuning {args.model}: {len(pool)} clips from {len(folds)} signers, "
         f"{len(folds)} folds per trial, {args.trials} trials "
