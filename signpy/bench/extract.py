@@ -32,6 +32,10 @@ DEFAULT_MODEL_URL = (
 )
 DEFAULT_MODEL_PATH = Path("data") / "hand_landmarker.task"
 MIN_MODEL_SIZE = 1_000_000
+# Upstream palm-detector threshold. 0.5 (the MediaPipe default) misses hands
+# in some portrait / small-hand videos; 0.3 keeps those without degrading the
+# clips that already worked. The downstream handedness filter stays stricter.
+MIN_DETECTION_CONFIDENCE = 0.3
 MIN_HAND_SCORE = 0.5
 
 
@@ -95,7 +99,7 @@ def create_landmarker(model_path: str | Path | None = None) -> _Landmarker:
         base_options=tasks.BaseOptions(model_asset_path=str(path)),
         running_mode=tasks.vision.RunningMode.VIDEO,
         num_hands=1,
-        min_hand_detection_confidence=MIN_HAND_SCORE,
+        min_hand_detection_confidence=MIN_DETECTION_CONFIDENCE,
     )
     return tasks.vision.HandLandmarker.create_from_options(options)
 
