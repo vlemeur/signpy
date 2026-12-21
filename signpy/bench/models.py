@@ -1,0 +1,280 @@
+"""Benchmark models for the LSF fingerspelling (dactylologie) alphabet.
+
+Seven explicitly named approaches:
+
+- ``chance``: uniform random letter, fixed seed (floor baseline);
+- ``prototype``: per-letter mean prototype, nearest centroid (numpy);
+- ``logreg``: scikit-learn ``LogisticRegression``;
+- ``randomforest``: scikit-learn ``RandomForestClassifier``;
+- ``histgb``: scikit-learn ``HistGradientBoostingClassifier``;
+- ``mlp``: PyTorch MLP;
+- ``gru``: PyTorch GRU over the whole clip.
+
+Every model but ``gru`` classifies frames independently and aggregates the
+frame predictions by majority vote over the clip, so the static/temporal
+comparison is honest: only ``gru`` sees the frame order, and it is what
+separates the moving letters J and Z from static look-alikes.
+"""
+
+from abc import ABC, abstractmethod
+from collections.abc import Sequence
+from typing import Any
+
+import numpy as np
+import torch
+from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
+from sklearn.linear_model import LogisticRegression
+
+from signpy.bench.dataset import NUM_CLASSES
+from signpy.landmarks.scoring import HAND_LANDMARKS
+
+INPUT_SIZE = HAND_LANDMARKS * 3
+MODEL_NAMES = ("chance", "prototype", "logreg", "randomforest", "histgb", "mlp", "gru")
+
+
+class Model(ABC):
+    """A benchmark model: fit on train sequences, predict one letter per sequence."""
+
+    name: str
+
+    @abstractmethod
+    def fit(self, sequences: list[np.ndarray], labels: list[int]) -> None:
+        """Fit on normalized training sequences, one label per sequence."""
+
+    @abstractmethod
+    def predict(self, sequence: np.ndarray) -> int:
+        """Predict the letter of one normalized sequence, shape ``(n, 21, 3)``."""
+
+
+def flatten(frame: np.ndarray) -> np.ndarray:
+    """Return the 63-dim feature vector of one normalized frame."""
+    return np.asarray(frame, dtype=float).reshape(-1)
+
+
+def _majority_vote(votes: Sequence[int]) -> int:
+    """Return the most frequent predicted letter (ties break to the lowest index)."""
+    if not votes:
+        msg = "Cannot vote on an empty sequence."
+        raise ValueError(msg)
+    return int(np.bincount(np.asarray(votes), minlength=NUM_CLASSES).argmax())
+
+
+class FrameModel(Model):
+    """Base for models that classify frames independently, then majority vote."""
+
+    @abstractmethod
+    def _fit_frames(self, frames: np.ndarray, targets: np.ndarray) -> None:
+        """Fit on flattened frames, shape ``(n_frames, 63)``."""
+
+    @abstractmethod
+    def _predict_frame(self, features: np.ndarray) -> int:
+        """Predict the letter of one flattened frame, shape ``(63,)``."""
+
+    def fit(self, sequences: list[np.ndarray], labels: list[int]) -> None:
+        frames = np.array([flatten(frame) for sequence in sequences for frame in sequence])
+        targets = np.array(
+            [label for sequence, label in zip(sequences, labels, strict=True) for _ in sequence]
+        )
+        self._fit_frames(frames, targets)
+
+    def predict(self, sequence: np.ndarray) -> int:
+        return _majority_vote([self._predict_frame(flatten(frame)) for frame in sequence])
+
+
+class ChanceModel(Model):
+    """chance: uniform random letter, fixed seed."""
+
+    name = "chance"
+
+    def __init__(self, seed: int = 0) -> None:
+        self.rng = np.random.default_rng(seed)
+
+    def fit(self, sequences: list[np.ndarray], labels: list[int]) -> None:
+        return None
+
+    def predict(self, sequence: np.ndarray) -> int:
+        return int(self.rng.integers(NUM_CLASSES))
+
+
+class PrototypeModel(FrameModel):
+    """prototype: per-letter mean prototype, nearest centroid, majority vote."""
+
+    name = "prototype"
+
+    def __init__(self) -> None:
+        self.prototypes: np.ndarray | None = None
+
+    def _fit_frames(self, frames: np.ndarray, targets: np.ndarray) -> None:
+        sums = np.zeros((NUM_CLASSES, INPUT_SIZE))
+        counts = np.zeros(NUM_CLASSES)
+        np.add.at(sums, targets, frames)
+        np.add.at(counts, targets, 1)
+        self.prototypes = np.divide(
+            sums, counts[:, None], out=np.zeros_like(sums), where=counts[:, None] > 0
+        )
+
+    def _predict_frame(self, features: np.ndarray) -> int:
+        assert self.prototypes is not None
+        distances = np.linalg.norm(self.prototypes - features, axis=1)
+        return int(distances.argmin())
+
+
+class SklearnFrameModel(FrameModel):
+    """A frame classifier backed by a scikit-learn estimator, majority vote."""
+
+    def __init__(self, name: str, estimator: Any) -> None:
+        self.name = name
+        self.estimator = estimator
+
+    def _fit_frames(self, frames: np.ndarray, targets: np.ndarray) -> None:
+        self.estimator.fit(frames, targets)
+
+    def _predict_frame(self, features: np.ndarray) -> int:
+        return int(self.estimator.predict(features[None, :])[0])
+
+
+class MLPModel(FrameModel):
+    """mlp: PyTorch MLP on a single frame, majority vote over the clip."""
+
+    name = "mlp"
+
+    def __init__(
+        self,
+        hidden: int = 128,
+        epochs: int = 60,
+        batch_size: int = 32,
+        lr: float = 1e-3,
+        seed: int = 0,
+    ) -> None:
+        self.hidden = hidden
+        self.epochs = epochs
+        self.batch_size = batch_size
+        self.lr = lr
+        self.seed = seed
+        self.net: Any = None
+
+    def _fit_frames(self, frames: np.ndarray, targets: np.ndarray) -> None:
+        torch.manual_seed(self.seed)
+        net = torch.nn.Sequential(
+            torch.nn.Linear(INPUT_SIZE, self.hidden),
+            torch.nn.ReLU(),
+            torch.nn.Linear(self.hidden, NUM_CLASSES),
+        )
+        x = torch.tensor(frames, dtype=torch.float32)
+        y = torch.tensor(targets, dtype=torch.long)
+        optimizer = torch.optim.Adam(net.parameters(), lr=self.lr)
+        loss_fn = torch.nn.CrossEntropyLoss()
+        generator = torch.Generator().manual_seed(self.seed)
+        for _ in range(self.epochs):
+            order = torch.randperm(len(x), generator=generator)
+            for start in range(0, len(x), self.batch_size):
+                batch = order[start : start + self.batch_size]
+                loss = loss_fn(net(x[batch]), y[batch])
+                optimizer.zero_grad()
+                loss.backward()
+                optimizer.step()
+        self.net = net
+
+    def _predict_frame(self, features: np.ndarray) -> int:
+        assert self.net is not None
+        with torch.no_grad():
+            logits = self.net(torch.tensor(features[None, :], dtype=torch.float32))
+        return int(logits.argmax(dim=1)[0])
+
+
+class GRUModel(Model):
+    """gru: PyTorch GRU over the whole clip, linear head on the last hidden state.
+
+    The only model that sees the frame order: the temporal recurrence is what
+    separates the moving letters J and Z from static look-alikes.
+    """
+
+    name = "gru"
+
+    def __init__(
+        self,
+        hidden: int = 32,
+        epochs: int = 30,
+        batch_size: int = 8,
+        lr: float = 2e-3,
+        seed: int = 0,
+    ) -> None:
+        self.hidden = hidden
+        self.epochs = epochs
+        self.batch_size = batch_size
+        self.lr = lr
+        self.seed = seed
+        self.rnn: Any = None
+        self.head: Any = None
+
+    def fit(self, sequences: list[np.ndarray], labels: list[int]) -> None:
+        torch.manual_seed(self.seed)
+        rnn = torch.nn.GRU(INPUT_SIZE, self.hidden, batch_first=True)
+        head = torch.nn.Linear(self.hidden, NUM_CLASSES)
+        optimizer = torch.optim.Adam(list(rnn.parameters()) + list(head.parameters()), lr=self.lr)
+        loss_fn = torch.nn.CrossEntropyLoss()
+        arrays = [np.array([flatten(frame) for frame in sequence]) for sequence in sequences]
+        targets = torch.tensor(labels, dtype=torch.long)
+        generator = torch.Generator().manual_seed(self.seed)
+        for _ in range(self.epochs):
+            order = torch.randperm(len(arrays), generator=generator).tolist()
+            for start in range(0, len(arrays), self.batch_size):
+                batch_index = order[start : start + self.batch_size]
+                lengths = torch.tensor([len(arrays[i]) for i in batch_index], dtype=torch.long)
+                padded = torch.nn.utils.rnn.pad_sequence(
+                    [torch.tensor(arrays[i], dtype=torch.float32) for i in batch_index],
+                    batch_first=True,
+                )
+                packed = torch.nn.utils.rnn.pack_padded_sequence(
+                    padded, lengths, batch_first=True, enforce_sorted=False
+                )
+                _, h_n = rnn(packed)
+                loss = loss_fn(head(h_n[-1]), targets[batch_index])
+                optimizer.zero_grad()
+                loss.backward()
+                optimizer.step()
+        self.rnn = rnn
+        self.head = head
+
+    def predict(self, sequence: np.ndarray) -> int:
+        assert self.rnn is not None and self.head is not None
+        with torch.no_grad():
+            batch = torch.tensor(
+                np.array([flatten(frame) for frame in sequence])[None, :], dtype=torch.float32
+            )
+            _, h_n = self.rnn(batch)
+            logits = self.head(h_n[-1])
+        return int(logits.argmax())
+
+
+def build_model(name: str, seed: int = 0, **hyperparameters: Any) -> Model:
+    """Return a benchmark model by name (see ``MODEL_NAMES``).
+
+    ``hyperparameters`` are forwarded to the underlying estimator (scikit-learn
+    constructor or torch model constructor).
+    """
+    if name == "chance":
+        return ChanceModel(seed=seed)
+    if name == "prototype":
+        return PrototypeModel()
+    if name == "logreg":
+        estimator = LogisticRegression(max_iter=1000, random_state=seed, **hyperparameters)
+        return SklearnFrameModel(name, estimator)
+    if name == "randomforest":
+        estimator = RandomForestClassifier(
+            n_estimators=100, random_state=seed, n_jobs=-1, **hyperparameters
+        )
+        return SklearnFrameModel(name, estimator)
+    if name == "histgb":
+        # early_stopping=False: keep every training frame for fitting, the
+        # validation split is the signer-level one, not an internal fraction.
+        estimator = HistGradientBoostingClassifier(
+            random_state=seed, early_stopping=False, **hyperparameters
+        )
+        return SklearnFrameModel(name, estimator)
+    if name == "mlp":
+        return MLPModel(seed=seed, **hyperparameters)
+    if name == "gru":
+        return GRUModel(seed=seed, **hyperparameters)
+    msg = f"Unknown model {name!r}. Expected one of {MODEL_NAMES}."
+    raise ValueError(msg)

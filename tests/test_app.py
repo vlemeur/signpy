@@ -6,14 +6,14 @@ import numpy as np
 from PIL import Image
 from streamlit.testing.v1 import AppTest
 
-import signpy.signstream as signstream
-from signpy import references as references_module
-from signpy.constants import REFERENCE_STATIC
-from signpy.paths import PATH_LOGO, PATH_LSF_ALPHABET, PATH_SIGN_CAPTURE
-from signpy.references import Reference, load_reference, save_reference
-from signpy.scoring import normalize_hand
+import signpy.app.signstream as signstream
+from signpy.app.paths import PATH_LOGO, PATH_LSF_ALPHABET, PATH_SIGN_CAPTURE
+from signpy.landmarks import references as references_module
+from signpy.landmarks.constants import REFERENCE_STATIC
+from signpy.landmarks.references import Reference, load_reference, save_reference
+from signpy.landmarks.scoring import normalize_hand
 
-APP = Path(__file__).resolve().parents[1] / "signpy" / "signstream.py"
+APP = Path(__file__).resolve().parents[1] / "signpy" / "app" / "signstream.py"
 
 
 def _fake_hand(seed: int = 0) -> np.ndarray:
@@ -72,7 +72,7 @@ def test_practice_page_without_references(tmp_path, monkeypatch) -> None:
 
 
 def test_record_page() -> None:
-    app = AppTest.from_string("from signpy.signstream import record_page\nrecord_page()").run(
+    app = AppTest.from_string("from signpy.app.signstream import record_page\nrecord_page()").run(
         timeout=30
     )
     assert not app.exception
@@ -80,16 +80,16 @@ def test_record_page() -> None:
 
 
 def test_progress_page_without_scores() -> None:
-    app = AppTest.from_string("from signpy.signstream import progress_page\nprogress_page()").run(
-        timeout=30
-    )
+    app = AppTest.from_string(
+        "from signpy.app.signstream import progress_page\nprogress_page()"
+    ).run(timeout=30)
     assert not app.exception
     assert app.header[0].value == "Progress"
     assert app.info[0].value == "No score yet. Go to the Practice page to get started."
 
 
 def test_progress_page_with_scores() -> None:
-    app = AppTest.from_string("from signpy.signstream import progress_page\nprogress_page()")
+    app = AppTest.from_string("from signpy.app.signstream import progress_page\nprogress_page()")
     app.session_state["scores"] = {"B": [40, 70], "C": [10]}
     app.run(timeout=30)
     assert not app.exception
@@ -103,7 +103,7 @@ def test_practice_page_scores_a_capture(tmp_path, monkeypatch) -> None:
     save_reference(Reference(name="B", kind=REFERENCE_STATIC, samples=[shape]))
     monkeypatch.setattr(signstream, "sign_capture", lambda key: _capture_payload())
 
-    app = AppTest.from_string("from signpy.signstream import practice_page\npractice_page()")
+    app = AppTest.from_string("from signpy.app.signstream import practice_page\npractice_page()")
     app.run(timeout=30)
     assert not app.exception
     assert app.selectbox[0].value == "B"
@@ -119,7 +119,7 @@ def test_record_page_stores_a_capture(tmp_path, monkeypatch) -> None:
     state = {"payload": _capture_payload()}
     monkeypatch.setattr(signstream, "sign_capture", lambda key, **args: state["payload"])
 
-    app = AppTest.from_string("from signpy.signstream import record_page\nrecord_page()")
+    app = AppTest.from_string("from signpy.app.signstream import record_page\nrecord_page()")
     app.run(timeout=30)
     assert not app.exception
     assert app.warning[0].value == "Give the sign a name before recording."
@@ -137,7 +137,7 @@ def test_record_page_video_mode_imports_a_capture(tmp_path, monkeypatch) -> None
     monkeypatch.setattr(references_module, "PATH_REFERENCES", tmp_path)
     monkeypatch.setattr(signstream, "sign_capture", lambda key, **args: None)
 
-    app = AppTest.from_string("from signpy.signstream import record_page\nrecord_page()")
+    app = AppTest.from_string("from signpy.app.signstream import record_page\nrecord_page()")
     app.run(timeout=30)
     app.radio(key="record-mode").set_value(signstream.IMPORT_MODE_VIDEO).run(timeout=30)
     assert not app.exception
@@ -179,7 +179,7 @@ def test_record_page_images_mode_saves_references(tmp_path, monkeypatch) -> None
     state = {"payload": None}
     monkeypatch.setattr(signstream, "sign_capture", lambda key, **args: state["payload"])
 
-    app = AppTest.from_string("from signpy.signstream import record_page\nrecord_page()")
+    app = AppTest.from_string("from signpy.app.signstream import record_page\nrecord_page()")
     app.run(timeout=30)
     app.radio(key="record-mode").set_value(signstream.IMPORT_MODE_IMAGES).run(timeout=30)
     assert not app.exception

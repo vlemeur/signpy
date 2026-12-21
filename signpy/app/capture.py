@@ -4,7 +4,7 @@ from typing import Any
 
 import streamlit.components.v1 as components
 
-from signpy.paths import PATH_SIGN_CAPTURE
+from signpy.app.paths import PATH_SIGN_CAPTURE
 
 _component_func = components.declare_component("sign_capture", path=str(PATH_SIGN_CAPTURE))
 

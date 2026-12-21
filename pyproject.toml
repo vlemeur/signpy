@@ -8,18 +8,34 @@ classifiers = ["Programming Language :: Python :: 3.14"]
 authors = [{ name = "Vincent LE MEUR", email = "vincenlemeur@gmail.com" }]
 requires-python = ">=3.14"
 dependencies = [
-    "pandas>=2.3.3,<4",
     "joblib>=1.5.2,<2",
-    "matplotlib>=3.10.7,<4",
     "plotly>=6.3.1,<7",
-    "kaleido>=1.1.0,<2",
     "pillow>=12,<13",
     "streamlit>=1.50,<2",
     "numpy>=2.5,<3",
+    "scikit-learn>=1.7,<2",
+    "mediapipe>=0.10.14,<1",
+    "torch>=2.9,<3",
 ]
 
 [project.urls]
 Homepage = "https://github.com/vlemeur/signpy"
+
+# cv2 comes from mediapipe's opencv-contrib-python dependency: do not add
+# opencv-python-headless (or any other opencv-* distribution), the packages
+# ship the same files and conflict.
+#
+# torch on Linux defaults to the CUDA build (several GB of nvidia-* wheels).
+# The CPU index keeps CI light; other platforms (macOS MPS) use standard PyPI.
+[tool.uv.sources]
+torch = [
+    { index = "pytorch-cpu", marker = "sys_platform == 'linux'" },
+]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 [dependency-groups]
 dev = [
@@ -73,7 +89,7 @@ testpaths = ["tests"]
 [tool.coverage.run]
 branch = true
 source = ["signpy"]
-omit = ["signpy/plot_params.py"]
+omit = ["signpy/app/plot_params.py"]
 
 [tool.coverage.report]
 show_missing = true

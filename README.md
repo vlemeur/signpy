@@ -9,9 +9,15 @@
 **Status: work in progress.** The application is functional: it captures hand
 signs from the webcam (or imported videos and images), normalizes hand
 landmarks, and scores them against recorded reference gestures — static poses
-and dynamic movements. No trained recognition model yet: the next milestone is
-a survey of datasets and approaches, then a first prototype evaluated on
-public benchmarks.
+and dynamic movements.
+
+A manually annotated dataset of the LSF alphabet (dactylologie) is maintained
+in `data/`: `annotations.csv` (per-letter time intervals, verified frame by
+frame), `urls.txt` (frozen source list) and `files.csv` (download filename
+mapping) are tracked in git; the videos themselves stay local. QA tools live in
+`scripts/`. An evaluation pipeline will be rebuilt from scratch on this clean
+dataset. No recognition capability is claimed: the scope is the alphabet, and
+spelled words only if a future approach ships with an evaluation.
 
 ## Quickstart
 
@@ -22,3 +28,15 @@ Python 3.14 is installed automatically by `uv sync`:
 just setup          # install dependencies + git hooks
 just run            # http://localhost:8501
 just docker         # same application in a container
+```
+
+## Dataset (manual annotation)
+
+Tracked in `data/`: `annotations.csv` (`video_id,title,letter,start_s,end_s`),
+`urls.txt` (frozen source URLs), `files.csv` (filename → video_id). Videos stay
+local in `data/videos/` (not committed). QA tools, user-run:
+
+```sh
+uv run --locked python scripts/cut_clips.py <video_id>          # one clip per letter
+uv run --locked python scripts/extract_frames.py <video_id>     # frame dump
+```
