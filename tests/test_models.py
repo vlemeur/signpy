@@ -1,7 +1,5 @@
 """Tests for the benchmark models (offline, synthetic separable dataset)."""
 
-import sys
-
 import numpy as np
 import pytest
 
@@ -11,7 +9,6 @@ from signpy.bench.models import (
     ChanceModel,
     FrameModel,
     GRUModel,
-    MLPModel,
     Model,
     PrototypeModel,
     _majority_vote,
@@ -148,18 +145,8 @@ def test_sklearn_models_are_deterministic_for_a_fixed_seed(name: str) -> None:
     assert votes_a == votes_b
 
 
-@pytest.mark.parametrize("model_class", [MLPModel, GRUModel])
-def test_torch_models_raise_a_clear_error_without_torch(model_class, monkeypatch) -> None:
-    monkeypatch.setitem(sys.modules, "torch", None)
-    model = model_class(epochs=1)
-    sequences, labels = _dataset("AB", n_sequences=1, n_frames=3)
-    with pytest.raises(ImportError, match="torch extra"):
-        model.fit(sequences, labels)
-
-
 @pytest.mark.parametrize("name", ["mlp", "gru"])
 def test_torch_models_learn_separable_letters(name: str) -> None:
-    pytest.importorskip("torch", reason="torch extra not installed")
     sequences, labels = _dataset("ABC", n_sequences=2, n_frames=4)
     model = build_model(name, seed=0, epochs=3)
     model.fit(sequences, labels)
@@ -169,7 +156,6 @@ def test_torch_models_learn_separable_letters(name: str) -> None:
 
 
 def test_gru_handles_variable_length_sequences() -> None:
-    pytest.importorskip("torch", reason="torch extra not installed")
     sequences, labels = _dataset("AB", n_sequences=2, n_frames=4)
     sequences.append(sequences[0][:2])  # shorter clip
     labels.append(labels[0])

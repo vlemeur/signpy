@@ -4,11 +4,9 @@ Only the Hand Landmarker is used (``mediapipe.tasks.vision.HandLandmarker``),
 never the legacy ``mp.solutions.hands`` API, and only hands are extracted: no
 face, no image is kept — just 21 landmark coordinates per frame.
 
-``mediapipe`` and ``cv2`` are imported lazily inside the functions that need
-them, so importing this module (and running the test suite) works without
-them. Extraction is a user-run step: install the ``extract`` extra and call
-``scripts/extract_landmarks.py``. Tests inject a fake landmarker and fake
-frame streams, so they stay offline.
+Extraction is a user-run step: call ``scripts/extract_landmarks.py``. The
+model weights are downloaded on first use by ``ensure_model``; tests inject a
+fake landmarker and fake frame streams, so they stay offline.
 """
 
 import os
@@ -19,9 +17,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
+import cv2 as _cv2
+import mediapipe as mp
 import numpy as np
 
 from signpy.landmarks.scoring import HAND_LANDMARKS
+
+# cv2 is a compiled module whose members are invisible to ty; use it untyped.
+cv2: Any = _cv2
 
 DEFAULT_MODEL_URL = (
     "https://storage.googleapis.com/mediapipe-models/hand_landmarker/"
@@ -82,15 +85,7 @@ def ensure_model(path: str | Path | None = None) -> Path:
 
 
 def create_landmarker(model_path: str | Path | None = None) -> _Landmarker:
-    """Create the Hand Landmarker in VIDEO mode. Needs the ``extract`` extra."""
-    try:
-        import mediapipe as mp
-    except ImportError as error:
-        msg = (
-            "landmark extraction needs mediapipe. "
-            "Run with the extract extra: `uv run --locked --extra extract ...`."
-        )
-        raise ImportError(msg) from error
+    """Create the Hand Landmarker in VIDEO mode."""
     path = ensure_model(model_path)
     # mp.tasks.vision is loaded dynamically by mediapipe and has no type stubs.
     tasks: Any = mp.tasks
@@ -142,9 +137,6 @@ def detect_frames(
 
 def _iter_clip_images(clip_path: Path) -> Iterable[tuple[int, float, Any]]:
     """Yield ``(frame_index, timestamp_ms, mp_image)`` for each frame of a clip."""
-    import cv2
-    import mediapipe as mp
-
     capture = cv2.VideoCapture(str(clip_path))
     fps = capture.get(cv2.CAP_PROP_FPS) or 30.0
     index = 0

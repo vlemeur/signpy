@@ -14,10 +14,6 @@ Every model but ``gru`` classifies frames independently and aggregates the
 frame predictions by majority vote over the clip, so the static/temporal
 comparison is honest: only ``gru`` sees the frame order, and it is what
 separates the moving letters J and Z from static look-alikes.
-
-``mlp`` and ``gru`` need the optional ``torch`` extra
-(``uv run --locked --extra torch ...``) and import torch lazily, so the other
-models and the offline test suite work without it.
 """
 
 from abc import ABC, abstractmethod
@@ -25,6 +21,7 @@ from collections.abc import Sequence
 from typing import Any
 
 import numpy as np
+import torch
 from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 
@@ -33,16 +30,6 @@ from signpy.landmarks.scoring import HAND_LANDMARKS
 
 INPUT_SIZE = HAND_LANDMARKS * 3
 MODEL_NAMES = ("chance", "prototype", "logreg", "randomforest", "histgb", "mlp", "gru")
-
-
-def _require_torch() -> Any:
-    """Import torch lazily so the other models and the tests work without it."""
-    try:
-        import torch
-    except ImportError as error:
-        msg = "mlp/gru need PyTorch. Run with the torch extra: `uv run --locked --extra torch ...`."
-        raise ImportError(msg) from error
-    return torch
 
 
 class Model(ABC):
@@ -167,7 +154,6 @@ class MLPModel(FrameModel):
         self.net: Any = None
 
     def _fit_frames(self, frames: np.ndarray, targets: np.ndarray) -> None:
-        torch = _require_torch()
         torch.manual_seed(self.seed)
         net = torch.nn.Sequential(
             torch.nn.Linear(INPUT_SIZE, self.hidden),
@@ -190,7 +176,6 @@ class MLPModel(FrameModel):
         self.net = net
 
     def _predict_frame(self, features: np.ndarray) -> int:
-        torch = _require_torch()
         assert self.net is not None
         with torch.no_grad():
             logits = self.net(torch.tensor(features[None, :], dtype=torch.float32))
@@ -223,7 +208,6 @@ class GRUModel(Model):
         self.head: Any = None
 
     def fit(self, sequences: list[np.ndarray], labels: list[int]) -> None:
-        torch = _require_torch()
         torch.manual_seed(self.seed)
         rnn = torch.nn.GRU(INPUT_SIZE, self.hidden, batch_first=True)
         head = torch.nn.Linear(self.hidden, NUM_CLASSES)
@@ -253,7 +237,6 @@ class GRUModel(Model):
         self.head = head
 
     def predict(self, sequence: np.ndarray) -> int:
-        torch = _require_torch()
         assert self.rnn is not None and self.head is not None
         with torch.no_grad():
             batch = torch.tensor(

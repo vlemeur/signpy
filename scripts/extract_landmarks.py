@@ -7,11 +7,10 @@ the fly with ffmpeg, then runs the MediaPipe Hand Landmarker over each clip
 and writes ``data/landmarks/<video_id>-<LETTER>.npz``. Existing landmark
 files are not recomputed (delete them to force re-extraction).
 
-Requires the ``extract`` extra, ffmpeg on PATH, and downloads the MediaPipe
-model on first use::
+Requires ffmpeg on PATH and downloads the MediaPipe model on first use::
 
-    uv run --locked --extra extract python scripts/extract_landmarks.py
-    uv run --locked --extra extract python scripts/extract_landmarks.py ZJ76KuoAiKg
+    uv run --locked python scripts/extract_landmarks.py
+    uv run --locked python scripts/extract_landmarks.py ZJ76KuoAiKg
 """
 
 import subprocess

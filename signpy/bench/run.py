@@ -12,7 +12,7 @@ CLI (user-run, after landmark extraction)::
     uv run --locked python -m signpy.bench --root data --split validation \
         --models chance prototype logreg randomforest histgb mlp gru \
         --bench validation --report reports/validation.md
-    uv run --locked --extra torch python -m signpy.bench --root data --split test \
+    uv run --locked python -m signpy.bench --root data --split test \
         --models chance prototype logreg randomforest histgb mlp gru \
         --bench test --report reports/test.md
 """

@@ -14,29 +14,28 @@ dependencies = [
     "streamlit>=1.50,<2",
     "numpy>=2.5,<3",
     "scikit-learn>=1.7,<2",
+    "mediapipe>=0.10.14,<1",
+    "torch>=2.9,<3",
 ]
 
 [project.urls]
 Homepage = "https://github.com/vlemeur/signpy"
 
-# User-run frame dumping for manual annotation (scripts/extract_frames.py).
-# Never installed by CI (`uv sync` skips extras), used via
-# `uv run --locked --extra frames ...`.
-[project.optional-dependencies]
-frames = [
-    "opencv-python-headless>=4.10,<5",
-]
-# User-run landmark extraction (scripts/extract_landmarks.py).
-# Never installed by CI, used via `uv run --locked --extra extract ...`.
-extract = [
-    "mediapipe>=0.10.14,<1",
-    "opencv-python-headless>=4.10,<5",
-]
-# M5/M6 benchmark models (PyTorch). Heavy wheel: never installed by CI,
-# used via `uv run --locked --extra torch ...`.
+# cv2 comes from mediapipe's opencv-contrib-python dependency: do not add
+# opencv-python-headless (or any other opencv-* distribution), the packages
+# ship the same files and conflict.
+#
+# torch on Linux defaults to the CUDA build (several GB of nvidia-* wheels).
+# The CPU index keeps CI light; other platforms (macOS MPS) use standard PyPI.
+[tool.uv.sources]
 torch = [
-    "torch>=2.9,<3",
+    { index = "pytorch-cpu", marker = "sys_platform == 'linux'" },
 ]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 [dependency-groups]
 dev = [

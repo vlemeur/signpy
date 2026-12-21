@@ -1,6 +1,5 @@
 """Tests for landmark extraction (offline: fake landmarker, fake model download)."""
 
-import sys
 from pathlib import Path
 
 import numpy as np
@@ -10,7 +9,6 @@ from signpy.bench.dataset import load_sample
 from signpy.bench.extract import (
     MIN_MODEL_SIZE,
     ExtractionResult,
-    create_landmarker,
     detect_frames,
     ensure_model,
     save_result,
@@ -170,12 +168,6 @@ def test_ensure_model_rejects_a_too_small_download(tmp_path, monkeypatch) -> Non
     with pytest.raises(ValueError, match="too small"):
         ensure_model(path)
     assert not path.exists()
-
-
-def test_create_landmarker_without_mediapipe_raises_clear_error(monkeypatch) -> None:
-    monkeypatch.setitem(sys.modules, "mediapipe", None)
-    with pytest.raises(ImportError, match="extract extra"):
-        create_landmarker()
 
 
 def test_extraction_result_counters() -> None:

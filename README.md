@@ -37,6 +37,6 @@ Tracked in `data/`: `annotations.csv` (`video_id,title,letter,start_s,end_s`),
 local in `data/videos/` (not committed). QA tools, user-run:
 
 ```sh
-uv run --locked python scripts/cut_clips.py <video_id>                     # one clip per letter
-uv run --locked --extra frames python scripts/extract_frames.py <video_id> # frame dump
+uv run --locked python scripts/cut_clips.py <video_id>          # one clip per letter
+uv run --locked python scripts/extract_frames.py <video_id>     # frame dump
 ```
