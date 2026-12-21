@@ -21,7 +21,7 @@ from pathlib import Path
 from common import VIDEOS, _nfc, annotations_complete, load_annotations, load_file_mapping
 
 from signpy.bench.dataset import landmarks_name
-from signpy.bench.extract import create_landmarker, extract_clip, save_result
+from signpy.bench.extract import extract_clip, save_result
 
 DATA = Path("data")
 CLIPS = DATA / "clips"
@@ -79,7 +79,6 @@ def main(argv: list[str]) -> int:
     only = argv[1] if len(argv) > 1 else None
     annotations = load_annotations(DATA / "annotations.csv")
     file_map = load_file_mapping(DATA / "files.csv")
-    landmarker = create_landmarker()
     LANDMARKS.mkdir(parents=True, exist_ok=True)
     total = 0
     with tempfile.TemporaryDirectory() as tmp:
@@ -97,7 +96,10 @@ def main(argv: list[str]) -> int:
                 if target.exists():
                     continue
                 clip = ensure_clip(video_file, video_id, letter, start_s, end_s, work_dir)
-                result = extract_clip(clip, landmarker)
+                # One fresh landmarker per clip: a VIDEO-mode landmarker models
+                # one continuous stream and requires monotonically increasing
+                # timestamps, so it must not be shared across clips.
+                result = extract_clip(clip)
                 save_result(result, target)
                 total += 1
                 print(

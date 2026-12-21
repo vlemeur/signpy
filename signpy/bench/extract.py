@@ -40,6 +40,8 @@ class _Landmarker(Protocol):
 
     def detect_for_video(self, image: Any, timestamp_ms: int) -> Any: ...
 
+    def close(self) -> None: ...
+
 
 @dataclass
 class ExtractionResult:
@@ -160,16 +162,25 @@ def extract_clip(
 ) -> ExtractionResult:
     """Extract the first hand's landmarks of every frame of one clip.
 
-    ``landmarker`` is a Hand Landmarker in VIDEO mode; when None, one is
-    created from ``model_path`` (downloading the model on first use).
+    A VIDEO-mode landmarker expects monotonically increasing timestamps across
+    all its calls: it models one continuous stream. Each clip is an independent
+    stream, so when ``landmarker`` is None (the common case) this function
+    creates a fresh landmarker — whose timestamps legitimately restart at
+    zero — and closes it before returning. Pass an existing landmarker only if
+    you manage that lifecycle yourself.
 
     Raises ``ValueError`` when no frame can be decoded at all (missing file,
     unreadable video): an empty result would otherwise look like a clip where
     no hand was ever detected.
     """
-    if landmarker is None:
+    owns_landmarker = landmarker is None
+    if owns_landmarker:
         landmarker = create_landmarker(model_path)
-    result = detect_frames(_iter_clip_images(Path(clip_path)), landmarker)
+    try:
+        result = detect_frames(_iter_clip_images(Path(clip_path)), landmarker)
+    finally:
+        if owns_landmarker:
+            landmarker.close()
     if result.n_video_frames == 0:
         msg = f"No frame decoded from {clip_path}: file missing or unreadable video."
         raise ValueError(msg)

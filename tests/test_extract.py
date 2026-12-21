@@ -46,6 +46,9 @@ class FakeLandmarker:
             return _FakeResult([], [])
         return _FakeResult(hands, scores)
 
+    def close(self) -> None:
+        pass
+
 
 def _stream(*frames) -> list[tuple[int, float, object]]:
     return [(index, index * 33.0, frame) for index, frame in enumerate(frames)]
@@ -86,6 +89,9 @@ def test_detect_frames_without_handedness_scores_rejects() -> None:
             result = _FakeResult([_fake_hand()], [0.9])
             result.handedness = []
             return result
+
+        def close(self) -> None:
+            pass
 
     result = detect_frames(_stream(("ignored", [])), NoScoreLandmarker())
     assert result.n_frames == 0
@@ -175,6 +181,28 @@ def test_extract_clip_rejects_an_unreadable_video(tmp_path) -> None:
 
     with pytest.raises(ValueError, match="No frame decoded"):
         extract_clip(tmp_path / "missing.mp4", landmarker=FakeLandmarker())
+
+
+def test_extract_clip_closes_the_landmarker_it_creates(tmp_path, monkeypatch) -> None:
+    """One fresh landmarker per clip: created and closed by extract_clip itself."""
+    from signpy.bench.extract import extract_clip
+
+    closed = []
+
+    class _ClosableFake(FakeLandmarker):
+        def close(self) -> None:
+            closed.append(True)
+
+    monkeypatch.setattr(
+        "signpy.bench.extract.create_landmarker", lambda *args, **kwargs: _ClosableFake()
+    )
+    monkeypatch.setattr(
+        "signpy.bench.extract._iter_clip_images",
+        lambda path: iter([(0, 0.0, ([_fake_hand()], [0.9]))]),
+    )
+    result = extract_clip(tmp_path / "clip.mp4")
+    assert result.n_frames == 1
+    assert closed == [True]
 
 
 def test_extraction_result_counters() -> None:
