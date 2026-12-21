@@ -101,11 +101,24 @@ def load_sample(video_id: str, letter: str, landmarks_dir: Path) -> Sample:
 
 
 def load_dataset(annotations_path: Path, landmarks_dir: Path) -> list[Sample]:
-    """Load every annotated sample, sorted by video id then letter."""
+    """Load every annotated sample, sorted by video id then letter.
+
+    Raises ``ValueError`` listing any clip whose landmark file contains zero
+    frames: such a clip cannot be scored (a majority vote on an empty sequence
+    is undefined), and silently dropping it would bias the evaluation. Fix the
+    annotation or document the exclusion, then re-extract the clip.
+    """
     samples = [
         load_sample(video_id, letter, landmarks_dir)
         for video_id, letter in load_annotations(annotations_path)
     ]
+    empty = [f"{sample.video_id}-{sample.letter}" for sample in samples if len(sample.frames) == 0]
+    if empty:
+        msg = (
+            "Clips with zero detected frames — check the annotation or the video "
+            "quality, then re-extract: " + ", ".join(empty)
+        )
+        raise ValueError(msg)
     return sorted(samples, key=lambda sample: (sample.video_id, sample.letter))
 
 

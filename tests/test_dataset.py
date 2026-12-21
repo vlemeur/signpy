@@ -131,6 +131,15 @@ def test_load_dataset_reads_every_annotated_clip(tmp_path) -> None:
     ]
 
 
+def test_load_dataset_rejects_clips_with_zero_frames(tmp_path) -> None:
+    annotations = tmp_path / "annotations.csv"
+    landmarks = tmp_path / "landmarks"
+    _write_annotations(annotations, [("QrOdNX32HyA", "Title", "A", "1.0", "2.0")])
+    _write_landmarks(landmarks, "QrOdNX32HyA", "A", np.zeros((0, HAND_LANDMARKS, 3)))
+    with pytest.raises(ValueError, match="zero detected frames"):
+        load_dataset(annotations, landmarks)
+
+
 def test_split_samples_filters_by_frozen_split(tmp_path) -> None:
     annotations = tmp_path / "annotations.csv"
     landmarks = tmp_path / "landmarks"
