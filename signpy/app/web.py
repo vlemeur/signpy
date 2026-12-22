@@ -196,6 +196,19 @@ def make_server(predictor: PredictorLike | None) -> FastAPI:
     )
 
 
+def server_address() -> tuple[str, int]:
+    """Resolve the (host, port) to bind.
+
+    Hugging Face Spaces sets ``SPACE_ID`` and proxies port 7860: bind all
+    interfaces there. Local development binds localhost only. ``SIGNPY_HOST``
+    / ``SIGNPY_PORT`` (and the conventional ``PORT``) override everything.
+    """
+    default_host = "0.0.0.0" if os.environ.get("SPACE_ID") else "127.0.0.1"
+    host = os.environ.get("SIGNPY_HOST", default_host)
+    port = int(os.environ.get("SIGNPY_PORT", os.environ.get("PORT", "7860")))
+    return host, port
+
+
 def main() -> None:
     """Load the predictor and serve the app (http://localhost:7860 by default)."""
     try:
@@ -204,8 +217,7 @@ def main() -> None:
         print(f"Recognition model unavailable: {error}")
         predictor = None
     app = make_server(predictor)
-    host = os.environ.get("SIGNPY_HOST", "127.0.0.1")
-    port = int(os.environ.get("SIGNPY_PORT", "7860"))
+    host, port = server_address()
     print(f"SignPy running on http://{host}:{port}")
     uvicorn.run(app, host=host, port=port, log_level="warning")
 

@@ -195,3 +195,22 @@ backlit scene.
 - **Test split burned**: scored twice (raw mlp, then mlp-augment). Treat it as
   a validation set for future experiments and collect fresh test signers
   before claiming new results.
+
+## Deployment
+
+The app is a custom FastAPI server (Gradio mounted as the page shell, MediaPipe
+running in the browser), served by uvicorn on port 7860.
+
+- **Hugging Face Spaces, Gradio SDK (free CPU)**: the Space repository is
+  assembled from the working tree by `space/publish.sh` — entry point
+  (`space/app.py`), Space card (`space/README.md`, `sdk: gradio`,
+  `python_version: "3.14"`) and a minimal pinned `space/requirements.txt`
+  (runtime deps only; training stack excluded). Publish with
+  `just space-publish <hf-user>/<space>` after `uv run --locked hf auth login`;
+  the first push needs `FORCE=1`. On Spaces, `main()` binds `0.0.0.0` (the
+  `SPACE_ID` env var is set) and the model downloads from the public HF model
+  repo at startup. Whether the SDK image supports Python 3.14 is unverified.
+- **Docker SDK (paid on HF)**: `docker/` builds the same app; the Dockerfile
+  already exposes port 7860.
+- **Static hosting (GitHub Pages)**: possible only as a future ONNX export
+  running fully client-side; not implemented.
