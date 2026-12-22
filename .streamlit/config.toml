@@ -14,6 +14,12 @@ enableStaticServing = true
 # Remove telemetry, enabled by default
 gatherUsageStats = false
 
+[client]
+# Hide the developer options (Deploy button, rerun, clear cache) from the
+# toolbar and menu. Viewer options (print, record screen, theme toggle) stay
+# available, so the Settings > Appearance theme switch keeps working.
+toolbarMode = "viewer"
+
 # Custom fonts served from signpy/static/fonts/, URL prefix is /app/static.
 # Both fonts are OFL-licensed — see signpy/static/fonts/OFL-*.txt.
 [[theme.fontFaces]]

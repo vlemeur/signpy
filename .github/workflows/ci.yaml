@@ -49,8 +49,6 @@ jobs:
         run: uv run --locked prek run trailing-whitespace --all-files
       - name: Build the wheel and source distribution
         run: uv build
-      - name: Build Sphinx documentation
-        run: uv run --locked --group docs sphinx-build -W --keep-going docs docs/_build
 
   tests:
     name: pytest — test suite

@@ -18,6 +18,7 @@ dependencies = [
     "torch>=2.9,<3",
     "optuna>=4.0,<5",
     "mlflow>=3.0,<4",
+    "huggingface_hub>=1.33,<2",
 ]
 
 [project.urls]
@@ -46,11 +47,6 @@ dev = [
     "ty>=0.0.97",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
-]
-docs = [
-    "sphinx>=9,<10",
-    "sphinx-autodoc-typehints>=3.6,<4",
-    "sphinx-rtd-theme>=3,<4",
 ]
 notebooks = ["ipykernel>=7,<8", "nbconvert>=7.16,<8"]
 
@@ -82,7 +78,7 @@ known-first-party = ["signpy"]
 quote-style = "double"
 
 [tool.ty.src]
-include = ["signpy", "tests", "docs/conf.py"]
+include = ["signpy", "tests"]
 
 [tool.pytest.ini_options]
 addopts = "-vv"

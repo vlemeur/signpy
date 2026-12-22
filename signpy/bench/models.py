@@ -145,6 +145,19 @@ class SklearnFrameModel(FrameModel):
         return int(self.estimator.predict(features[None, :])[0])
 
 
+def build_mlp_net(hidden: int) -> torch.nn.Sequential:
+    """Return the mlp architecture: 63 inputs, one hidden ReLU layer, 26 logits.
+
+    Single source of truth for the architecture, shared by training
+    (:class:`MLPModel`) and artifact loading (:mod:`signpy.bench.artifact`).
+    """
+    return torch.nn.Sequential(
+        torch.nn.Linear(INPUT_SIZE, hidden),
+        torch.nn.ReLU(),
+        torch.nn.Linear(hidden, NUM_CLASSES),
+    )
+
+
 class MLPModel(FrameModel):
     """mlp: PyTorch MLP on a single frame, majority vote over the clip."""
 
@@ -167,11 +180,7 @@ class MLPModel(FrameModel):
 
     def _fit_frames(self, frames: np.ndarray, targets: np.ndarray) -> None:
         torch.manual_seed(self.seed)
-        net = torch.nn.Sequential(
-            torch.nn.Linear(INPUT_SIZE, self.hidden),
-            torch.nn.ReLU(),
-            torch.nn.Linear(self.hidden, NUM_CLASSES),
-        )
+        net = build_mlp_net(self.hidden)
         x = torch.tensor(frames, dtype=torch.float32)
         y = torch.tensor(targets, dtype=torch.long)
         optimizer = torch.optim.Adam(net.parameters(), lr=self.lr)
@@ -192,6 +201,31 @@ class MLPModel(FrameModel):
         with torch.no_grad():
             logits = self.net(torch.tensor(features[None, :], dtype=torch.float32))
         return int(logits.argmax(dim=1)[0])
+
+    def predict_proba(self, sequence: np.ndarray) -> np.ndarray:
+        """Return the mean softmax probability of each letter over the clip's frames.
+
+        The result has shape ``(NUM_CLASSES,)``. Unlike :meth:`predict`, which
+        majority-votes the per-frame argmax, this averages the per-frame
+        probabilities — used by the app to display the top candidate letters.
+        """
+        assert self.net is not None
+        with torch.no_grad():
+            frames = np.array([flatten(frame) for frame in sequence])
+            logits = self.net(torch.tensor(frames, dtype=torch.float32))
+            return torch.softmax(logits, dim=1).mean(dim=0).numpy()
+
+
+def build_gru_nets(input_size: int, hidden: int) -> tuple[torch.nn.GRU, torch.nn.Linear]:
+    """Return the GRU encoder and its linear head (single source of truth).
+
+    Shared by training (:class:`GRUModel`) and artifact loading
+    (:mod:`signpy.bench.artifact`).
+    """
+    return (
+        torch.nn.GRU(input_size, hidden, batch_first=True),
+        torch.nn.Linear(hidden, NUM_CLASSES),
+    )
 
 
 class GRUModel(Model):
@@ -224,8 +258,7 @@ class GRUModel(Model):
 
     def fit(self, sequences: list[np.ndarray], labels: list[int]) -> None:
         torch.manual_seed(self.seed)
-        rnn = torch.nn.GRU(self.input_size, self.hidden, batch_first=True)
-        head = torch.nn.Linear(self.hidden, NUM_CLASSES)
+        rnn, head = build_gru_nets(self.input_size, self.hidden)
         optimizer = torch.optim.Adam(
             list(rnn.parameters()) + list(head.parameters()),
             lr=self.lr,
