@@ -94,3 +94,11 @@ publish model="mlp" repo="vlemeur/signpy-mlp" *args:
 # Preview in data/alphabet_skeletons/ (local cache, never committed)
 render-targets:
     uv run --locked python -m signpy.bench.render_targets
+
+# Assemble and push the Hugging Face Space (user-run, Gradio SDK, free CPU)
+# Requires one-time auth: uv run --locked hf auth login
+# Usage: just space-publish vlemeur/signpy
+# First push needs FORCE=1 (HF seeds the repo with a template commit):
+#   FORCE=1 just space-publish vlemeur/signpy
+space-publish space_id:
+    sh space/publish.sh {{space_id}}

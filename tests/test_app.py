@@ -31,6 +31,7 @@ from signpy.app.web import (
     predict_payload,
     recency_weights,
     render_prediction,
+    server_address,
 )
 from signpy.bench.artifact import save_artifact
 from signpy.bench.dataset import LETTERS, motion_features
@@ -306,3 +307,45 @@ def test_load_predictor_serves_a_gru_motion_artifact(tmp_path: Path) -> None:
     probabilities = predictor.probabilities(raw)
     assert probabilities.sum() == pytest.approx(1.0)
     assert LETTERS[int(probabilities.argmax())] == letter
+
+
+def test_server_address_defaults_to_localhost(monkeypatch: pytest.MonkeyPatch) -> None:
+    for variable in ("SPACE_ID", "SIGNPY_HOST", "SIGNPY_PORT", "PORT"):
+        monkeypatch.delenv(variable, raising=False)
+    assert server_address() == ("127.0.0.1", 7860)
+
+
+def test_server_address_binds_all_interfaces_on_hf_spaces(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("SPACE_ID", "vlemeur/signpy")
+    monkeypatch.delenv("SIGNPY_HOST", raising=False)
+    monkeypatch.delenv("SIGNPY_PORT", raising=False)
+    monkeypatch.delenv("PORT", raising=False)
+    assert server_address() == ("0.0.0.0", 7860)
+
+
+def test_server_address_env_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("SPACE_ID", raising=False)
+    monkeypatch.setenv("SIGNPY_HOST", "0.0.0.0")
+    monkeypatch.setenv("SIGNPY_PORT", "8000")
+    assert server_address() == ("0.0.0.0", 8000)
+    monkeypatch.delenv("SIGNPY_PORT", raising=False)
+    monkeypatch.setenv("PORT", "8080")
+    assert server_address() == ("0.0.0.0", 8080)
+
+
+def test_space_files_are_consistent() -> None:
+    """The HF Space card and entry point must match the packaged app."""
+    root = Path(__file__).resolve().parent.parent
+    card = (root / "space" / "README.md").read_text(encoding="utf-8")
+    assert card.startswith("---")
+    frontmatter = card.split("---")[1]
+    assert "sdk: gradio" in frontmatter
+    assert 'python_version: "3.14"' in frontmatter
+    assert "app_file: app.py" in frontmatter
+    requirements = (root / "space" / "requirements.txt").read_text(encoding="utf-8")
+    assert "gradio==" in requirements
+    assert "download.pytorch.org/whl/cpu" in requirements  # CPU torch on Linux
+    entry = (root / "space" / "app.py").read_text(encoding="utf-8")
+    assert "from signpy.app.web import main" in entry

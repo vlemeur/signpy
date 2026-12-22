@@ -1,0 +1,14 @@
+--extra-index-url https://download.pytorch.org/whl/cpu
+# Runtime dependencies of the SignPy web app only (browser-side MediaPipe,
+# no training stack). Direct dependencies pinned from uv.lock; pip resolves
+# the transitive ones. Regenerate pins with `uv export --locked --no-dev`.
+gradio==6.34.0
+numpy==2.5.5
+uvicorn==0.56.0
+fastapi==0.168.3
+pydantic==2.14.4
+huggingface-hub==1.33.0
+joblib==1.6.0
+scikit-learn==1.10.0
+torch==2.16.0 ; sys_platform != 'linux'
+torch==2.16.0+cpu ; sys_platform == 'linux'
