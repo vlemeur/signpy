@@ -1,7 +1,11 @@
---extra-index-url https://download.pytorch.org/whl/cpu
 # Runtime dependencies of the SignPy web app only (browser-side MediaPipe,
 # no training stack). Direct dependencies pinned from uv.lock; pip resolves
 # the transitive ones. Regenerate pins with `uv export --locked --no-dev`.
+#
+# torch is pinned to 2.13.0, the newest version supported by the ZeroGPU
+# hardware this Space runs on (HF rejects other pins at config time; CPU
+# basic was not selectable on the account). The exported artifacts (trained
+# under torch 2.16.0) were verified to load and predict under 2.13.0 and 2.9.1.
 gradio==6.34.0
 numpy==2.5.5
 uvicorn==0.56.0
@@ -10,5 +14,4 @@ pydantic==2.14.4
 huggingface-hub==1.33.0
 joblib==1.6.0
 scikit-learn==1.10.0
-torch==2.16.0 ; sys_platform != 'linux'
-torch==2.16.0+cpu ; sys_platform == 'linux'
+torch==2.13.0

@@ -201,15 +201,21 @@ backlit scene.
 The app is a custom FastAPI server (Gradio mounted as the page shell, MediaPipe
 running in the browser), served by uvicorn on port 7860.
 
-- **Hugging Face Spaces, Gradio SDK (free CPU)**: the Space repository is
-  assembled from the working tree by `space/publish.sh` — entry point
+- **Hugging Face Spaces, Gradio SDK (free tier)**: the Space repository is
+  assembled from the working tree by `space/publish.py` — entry point
   (`space/app.py`), Space card (`space/README.md`, `sdk: gradio`,
   `python_version: "3.14"`) and a minimal pinned `space/requirements.txt`
   (runtime deps only; training stack excluded). Publish with
-  `just space-publish <hf-user>/<space>` after `uv run --locked hf auth login`;
-  the first push needs `FORCE=1`. On Spaces, `main()` binds `0.0.0.0` (the
-  `SPACE_ID` env var is set) and the model downloads from the public HF model
-  repo at startup. Whether the SDK image supports Python 3.14 is unverified.
+  `just space-publish <hf-user>/<space>` after `uv run --locked hf auth login`.
+  The upload goes through the Hub API (Xet handles binary files, no git
+  involved) and mirrors the assembly exactly, deleting stale remote files.
+  The Space runs on **ZeroGPU** hardware (CPU basic was not selectable on the
+  account), which requires pinning `torch==2.13.0` — the newest
+  ZeroGPU-supported version; the exported artifacts (trained under torch
+  2.16.0) were verified to load and predict under 2.13.0 and 2.9.1. On
+  Spaces, `main()` binds `0.0.0.0` (the `SPACE_ID` env var is set) and the
+  model downloads from the public HF model repo at startup. Whether the SDK
+  image supports Python 3.14 is unverified.
 - **Docker SDK (paid on HF)**: `docker/` builds the same app; the Dockerfile
   already exposes port 7860.
 - **Static hosting (GitHub Pages)**: possible only as a future ONNX export

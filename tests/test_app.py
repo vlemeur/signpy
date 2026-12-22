@@ -1,6 +1,8 @@
 """Tests for the Gradio web app (offline, fake predictor)."""
 
+import importlib.util
 from pathlib import Path
+from typing import Any
 
 import gradio as gr
 import numpy as np
@@ -346,6 +348,27 @@ def test_space_files_are_consistent() -> None:
     assert "app_file: app.py" in frontmatter
     requirements = (root / "space" / "requirements.txt").read_text(encoding="utf-8")
     assert "gradio==" in requirements
-    assert "download.pytorch.org/whl/cpu" in requirements  # CPU torch on Linux
+    assert "torch==2.13.0" in requirements  # newest version supported by ZeroGPU
     entry = (root / "space" / "app.py").read_text(encoding="utf-8")
     assert "from signpy.app.web import main" in entry
+
+
+def _load_publish_module() -> Any:
+    root = Path(__file__).resolve().parent.parent
+    spec = importlib.util.spec_from_file_location("space_publish", root / "space" / "publish.py")
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_space_assembly_contains_the_whole_app(tmp_path: Path) -> None:
+    """The Space upload must be self-contained: entry point, card, deps, package."""
+    publish = _load_publish_module()
+    publish.assemble(tmp_path)
+    files = publish.local_files(tmp_path)
+    assert {"app.py", "README.md", "requirements.txt"} <= files
+    assert "signpy/app/web.py" in files
+    assert "signpy/static/lsf_alphabet/A.png" in files  # binary vignettes included
+    assert "signpy/static/fonts/SourceCodePro-Regular.ttf" in files
+    assert not any("__pycache__" in name or name.endswith(".pyc") for name in files)
