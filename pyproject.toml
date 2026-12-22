@@ -47,6 +47,7 @@ dev = [
     "ty>=0.0.97",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
+    "seaborn>=0.13,<1",
 ]
 notebooks = ["ipykernel>=7,<8", "nbconvert>=7.16,<8"]
 

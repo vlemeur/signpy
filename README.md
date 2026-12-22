@@ -3,40 +3,64 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![CI](https://github.com/vlemeur/signpy/actions/workflows/ci.yaml/badge.svg)](https://github.com/vlemeur/signpy/actions/workflows/ci.yaml)
 
-> Hand-sign capture and scoring for the French sign-language (LSF) alphabet,
-> with a live Streamlit application.
+Real-time recognition of the LSF manual alphabet (dactylologie) from your
+webcam. A Streamlit app captures hand landmarks with MediaPipe and predicts
+the signed letter continuously — no button, no recording step.
 
-**Status: work in progress.** The application is functional: it captures hand
-signs from the webcam (or imported videos and images), normalizes hand
-landmarks, and scores them against recorded reference gestures — static poses
-and dynamic movements.
-
-A manually annotated dataset of the LSF alphabet (dactylologie) is maintained
-in `data/`: `annotations.csv` (per-letter time intervals, verified frame by
-frame), `urls.txt` (frozen source list) and `files.csv` (download filename
-mapping) are tracked in git; the videos themselves stay local. QA tools live in
-`scripts/`. An evaluation pipeline will be rebuilt from scratch on this clean
-dataset. No recognition capability is claimed: the scope is the alphabet, and
-spelled words only if a future approach ships with an evaluation.
+**Status**: working recognition model, evaluated on a small signer pool —
+0.80 macro top-1 in leave-one-signer-out tuning, 0.58 on a sealed test split
+of 78 clips from 3 unseen signers. Expect lower accuracy on unseen signers,
+especially left-handed ones. Details, protocol and honest limitations:
+[PROTOCOL.md](PROTOCOL.md).
 
 ## Quickstart
 
-Requires [uv](https://docs.astral.sh/uv/) and [just](https://github.com/casey/just) —
-Python 3.14 is installed automatically by `uv sync`:
+Requires [uv](https://docs.astral.sh/uv/) and [just](https://github.com/casey/just):
 
 ```sh
 just setup          # install dependencies + git hooks
 just run            # http://localhost:8501
-just docker         # same application in a container
 ```
 
-## Dataset (manual annotation)
-
-Tracked in `data/`: `annotations.csv` (`video_id,title,letter,start_s,end_s`),
-`urls.txt` (frozen source URLs), `files.csv` (filename → video_id). Videos stay
-local in `data/videos/` (not committed). QA tools, user-run:
+The recognition model is downloaded from Hugging Face
+([`vlemeur/signpy-mlp`](https://huggingface.co/vlemeur/signpy-mlp)) on first
+use and cached afterwards. To serve another model or a local export:
 
 ```sh
-uv run --locked python scripts/cut_clips.py <video_id>          # one clip per letter
-uv run --locked python scripts/extract_frames.py <video_id>     # frame dump
+SIGNPY_MODEL_REPO=data/export/mlp_augment just run     # local artifact
+SIGNPY_MODEL_REPO=<user>/<repo> just run                # another HF repo
 ```
+
+## Using the app
+
+1. Allow camera access, then hold one hand in view and sign a letter.
+2. The predicted letter updates continuously, with the top-5 candidates and
+   their scores, next to a reference drawing of each letter.
+3. Tips for better predictions: keep the hand large in the frame (at least
+   ~10 % of the width), in good light, and sign clearly — small or backlit
+   hands are the main source of errors.
+
+## Dataset
+
+A manually annotated dataset of the LSF alphabet is maintained in `data/`:
+`annotations.csv` (per-letter time intervals, verified frame by frame),
+`urls.txt` (frozen source list) and `files.csv` (download filename mapping)
+are tracked in git; the videos themselves stay local. QA tools live in
+`scripts/`.
+
+Training, tuning, evaluation protocol and results are documented in
+[PROTOCOL.md](PROTOCOL.md).
+
+## Development
+
+```sh
+just check          # lint gate (prek: ruff, ty, hooks)
+just test           # offline test suite
+just all            # everything
+```
+
+## License
+
+MIT — see [LICENSE](LICENSE). Reference alphabet drawings in
+`signpy/static/lsf_alphabet/` are public domain (see
+`signpy/static/lsf_alphabet/CREDITS.md`).
