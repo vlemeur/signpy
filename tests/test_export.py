@@ -29,17 +29,18 @@ EXPECTED_CONTRACT = {
 }
 
 
-def _tiny_tuning(root: Path, model: str) -> None:
-    """Write a tuning_<model>.json with tiny params so exports stay fast."""
+def _tiny_tuning(root: Path, model: str, suffix: str = "") -> None:
+    """Write a tuning_<model><suffix>.json with tiny params so exports stay fast."""
     payload = {
         "model": model,
+        "mirror_augment": bool(suffix),
         "trials": 1,
         "seed": 0,
         "folds": 2,
         "best_value": 0.5,
         "best_params": TINY_PARAMS[model],
     }
-    (root / f"tuning_{model}.json").write_text(json.dumps(payload), encoding="utf-8")
+    (root / f"tuning_{model}{suffix}.json").write_text(json.dumps(payload), encoding="utf-8")
 
 
 def _fit_tiny_mlp() -> MLPModel:
@@ -186,3 +187,33 @@ def test_upload_only_without_artifact_returns_1(tmp_path: Path) -> None:
     assert (
         main(["--root", str(tmp_path), "--model", "mlp", "--repo-id", "x/y", "--upload-only"]) == 1
     )
+
+
+def test_export_mirror_augment_uses_its_own_file_artifact_and_guard(tmp_path: Path) -> None:
+    """Augment export: doubled fit pool, raw test, variant-keyed one-shot guard."""
+    write_synthetic_dataset(tmp_path, letters="ABCDE", n_frames=3)
+    _tiny_tuning(tmp_path, "mlp", suffix="_augment")
+
+    assert main(["--root", str(tmp_path), "--model", "mlp", "--mirror-augment"]) == 0
+
+    artifact = tmp_path / "export" / "mlp_augment"
+    config = json.loads((artifact / "config.json").read_text(encoding="utf-8"))
+    assert config["mirror_augment"] is True
+    assert config["hyperparameters"] == TINY_PARAMS["mlp"]
+    assert "mirror augmentation" in config["trained_on"]
+    # The fit pool is doubled: 15 pool signers (12 train + 3 validation) x 5 letters x 2.
+    assert config["fit_clips"] == 2 * 15 * 5
+    assert config["metrics"]["test_samples"] == 15  # raw test clips, not augmented
+    assert "mirror augmentation" in (artifact / "README.md").read_text(encoding="utf-8")
+    assert not (tmp_path / "export" / "mlp").exists()
+
+    # The once-only guard is keyed by variant: mlp-augment is recorded, raw mlp is not.
+    marker = json.loads((tmp_path / "test_scored.json").read_text(encoding="utf-8"))
+    fingerprint = next(iter(marker))
+    assert set(marker[fingerprint]) == {"mlp-augment"}
+    with pytest.raises(RuntimeError, match="already scored"):
+        main(["--root", str(tmp_path), "--model", "mlp", "--mirror-augment"])
+
+    # The raw variant keeps its own single shot on the same dataset.
+    _tiny_tuning(tmp_path, "mlp")
+    assert main(["--root", str(tmp_path), "--model", "mlp"]) == 0

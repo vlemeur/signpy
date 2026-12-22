@@ -6,7 +6,7 @@ import numpy as np
 import optuna
 import pytest
 
-from signpy.bench.dataset import Sample, load_dataset
+from signpy.bench.dataset import Sample, load_dataset, mirror_augment
 from signpy.bench.splits import SPLIT_TEST, SPLIT_TRAIN, SPLIT_VALIDATION
 from signpy.bench.synth import write_synthetic_dataset
 from signpy.bench.tune import (
@@ -20,7 +20,7 @@ from signpy.bench.tune import (
     suggest_params,
     tuning_pool,
 )
-from signpy.landmarks.scoring import HAND_LANDMARKS
+from signpy.landmarks.scoring import HAND_LANDMARKS, MIDDLE_MCP
 
 
 def _sample(signer: str, split: str, letter: str = "A") -> Sample:
@@ -257,3 +257,57 @@ def test_main_tags_mlflow_runs_with_the_model_name(tmp_path, monkeypatch) -> Non
     assert len(runs) == 1
     assert runs[0].data.tags["model"] == "gru"
     assert runs[0].data.tags["optuna_study"] == "signpy-gru"
+
+
+def test_open_study_suffix_separates_variants(tmp_path) -> None:
+    raw = open_study("mlp", tmp_path, seed=0)
+    augment = open_study("mlp", tmp_path, seed=0, suffix="-augment")
+    assert raw.study_name == "signpy-mlp"
+    assert augment.study_name == "signpy-mlp-augment"
+
+
+def test_mirrored_twins_stay_in_their_signer_fold() -> None:
+    """Augmented clips keep their signer: no leakage across LOSO folds."""
+
+    def _sample(signer: str) -> Sample:
+        frames = np.zeros((2, HAND_LANDMARKS, 3))
+        frames[:, MIDDLE_MCP, 1] = -1.0  # non-zero hand scale
+        return Sample(video_id=signer, signer=signer, letter="A", frames=frames, split=SPLIT_TRAIN)
+
+    clips = prepare_clips(mirror_augment([_sample("alice"), _sample("bob")]))
+    assert len(clips) == 4
+    folds = signer_folds(clips)
+    assert len(folds) == 2
+    for train, held_out in folds:
+        assert {clip.signer for clip in train}.isdisjoint({clip.signer for clip in held_out})
+        assert len(held_out) == 2  # the held-out signer's original + twin
+
+
+def test_main_mirror_augment_uses_a_separate_study_and_tuning_file(tmp_path, monkeypatch) -> None:
+    """The augment variant never mixes with the raw baseline study or file."""
+    monkeypatch.setattr("signpy.bench.tune.load_dataset", lambda *args: [])
+    monkeypatch.setattr("signpy.bench.tune.prepare_clips", lambda samples, model=None: [])
+    monkeypatch.setattr("signpy.bench.tune.signer_folds", lambda clips: [([], [])])
+    monkeypatch.setattr(
+        "signpy.bench.tune.make_objective",
+        lambda *args, **kwargs: lambda trial: 0.7,
+    )
+    arguments = [
+        "--root",
+        str(tmp_path),
+        "--model",
+        "mlp",
+        "--trials",
+        "1",
+        "--jobs",
+        "1",
+        "--mirror-augment",
+    ]
+    assert main(arguments) == 0
+
+    payload = json.loads((tmp_path / "tuning_mlp_augment.json").read_text(encoding="utf-8"))
+    assert payload["mirror_augment"] is True
+    assert payload["best_value"] == 0.7
+    assert not (tmp_path / "tuning_mlp.json").exists()
+    summaries = optuna.get_all_study_summaries(storage=f"sqlite:///{tmp_path / 'optuna.db'}")
+    assert {summary.study_name for summary in summaries} == {"signpy-mlp-augment"}

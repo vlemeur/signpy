@@ -73,6 +73,25 @@ def test_normalize_hand_plain_rejects_degenerate_hands() -> None:
         normalize_hand_plain(np.zeros((5, 3)))
 
 
+def test_chirality_sign_flips_when_the_hand_is_mirrored() -> None:
+    hand = _fake_hand()
+    sign = scoring.chirality_sign(hand)
+    assert sign != 0
+    mirrored = hand.copy()
+    mirrored[:, 0] *= -1.0
+    assert scoring.chirality_sign(mirrored) == -sign
+
+
+def test_chirality_sign_is_invariant_to_rotation_translation_and_scale() -> None:
+    hand = _fake_hand()
+    angle = np.deg2rad(35.0)
+    rotation = np.array([[np.cos(angle), -np.sin(angle)], [np.sin(angle), np.cos(angle)]])
+    transformed = hand.copy()
+    transformed[:, :2] = transformed[:, :2] @ rotation.T
+    transformed = transformed * 2.5 + np.array([3.0, -2.0, 0.5])
+    assert scoring.chirality_sign(transformed) == scoring.chirality_sign(hand)
+
+
 def test_hand_from_frame_rejects_invalid_frames() -> None:
     assert scoring.hand_from_frame({"hands": []}) is None
     assert scoring.hand_from_frame({}) is None

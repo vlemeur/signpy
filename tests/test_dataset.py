@@ -13,6 +13,8 @@ from signpy.bench.dataset import (
     load_annotations,
     load_dataset,
     load_sample,
+    mirror_augment,
+    mirror_sample,
     split_samples,
 )
 from signpy.bench.splits import SPLIT_TRAIN, split_for_signer
@@ -204,3 +206,48 @@ def test_split_samples_filters_by_frozen_split(tmp_path) -> None:
     test = split_samples(samples, "test")
     assert [s.video_id for s in train] == ["QrOdNX32HyA"]
     assert [s.video_id for s in test] == ["07J8hKW8oj4"]
+
+
+def _sample(signer: str = "alice", letter: str = "B") -> Sample:
+    return Sample(
+        video_id="vid",
+        signer=signer,
+        letter=letter,
+        frames=np.stack([_fake_hand(0), _fake_hand(1)]),
+        split=SPLIT_TRAIN,
+    )
+
+
+def test_mirror_sample_flips_x_and_keeps_identity() -> None:
+    sample = _sample()
+    original_frames = sample.frames.copy()
+    twin = mirror_sample(sample)
+    assert twin.video_id == sample.video_id
+    assert twin.signer == sample.signer
+    assert twin.letter == sample.letter
+    assert twin.split == sample.split
+    assert twin.label == sample.label
+    np.testing.assert_allclose(twin.frames[:, :, 0], 1.0 - original_frames[:, :, 0])
+    np.testing.assert_allclose(twin.frames[:, :, 1:], original_frames[:, :, 1:])
+    # The original sample is not mutated.
+    np.testing.assert_allclose(sample.frames, original_frames)
+
+
+def test_mirror_sample_plain_features_are_x_negated() -> None:
+    sample = _sample()
+    twin = mirror_sample(sample)
+    np.testing.assert_allclose(twin.plain()[:, :, 0], -sample.plain()[:, :, 0])
+    np.testing.assert_allclose(twin.plain()[:, :, 1:], sample.plain()[:, :, 1:])
+
+
+def test_mirror_augment_doubles_every_clip_with_its_twin() -> None:
+    samples = [_sample(signer="alice"), _sample(signer="bob")]
+    augmented = mirror_augment(samples)
+    assert len(augmented) == 2 * len(samples)
+    # Originals come first, unchanged (same objects).
+    assert all(original is twin for original, twin in zip(augmented, samples, strict=False))
+    twins = augmented[len(samples) :]
+    assert [twin.signer for twin in twins] == ["alice", "bob"]
+    for original, twin in zip(samples, twins, strict=True):
+        assert twin.letter == original.letter
+        np.testing.assert_allclose(twin.frames[:, :, 0], 1.0 - original.frames[:, :, 0])

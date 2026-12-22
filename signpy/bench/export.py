@@ -16,10 +16,16 @@ before any fitting or test scoring.
 Usage (user-run)::
 
     uv run --locked python -m signpy.bench.export --model mlp
+    uv run --locked python -m signpy.bench.export --model mlp --mirror-augment
     uv run --locked python -m signpy.bench.export --model mlp \
         --repo-id vlemeur/signpy-mlp --upload-only   # push the existing artifact
     just export mlp      # fit + score once + write data/export/mlp/
     just publish mlp     # upload data/export/mlp/ to the Hub (needs HF_TOKEN)
+
+With ``--mirror-augment`` the final model is fitted on the tuning pool doubled
+with mirrored twins (``mirror_augment``), reads ``tuning_<model>_augment.json``,
+writes ``export/<model>_augment/``, and is scored once on the **raw** test
+split under the variant key ``<model>-augment`` in the once-only marker.
 """
 
 import argparse
@@ -31,7 +37,7 @@ from typing import Any
 from huggingface_hub import HfApi
 
 from signpy.bench.artifact import CONFIG_NAME, SUPPORTED_MODELS, save_artifact
-from signpy.bench.dataset import load_dataset, split_samples
+from signpy.bench.dataset import load_dataset, mirror_augment, split_samples
 from signpy.bench.models import build_model
 from signpy.bench.run import (
     assert_test_not_scored,
@@ -43,9 +49,12 @@ from signpy.bench.splits import SPLIT_TEST, assign_splits, validate_split_counts
 from signpy.bench.tune import prepare_clips, tuning_pool
 
 
-def load_best_params(root: Path, model: str) -> tuple[dict[str, Any], float]:
-    """Return ``(best_params, best_loso_value)`` from ``<root>/tuning_<model>.json``."""
-    path = root / f"tuning_{model}.json"
+def load_best_params(
+    root: Path, model: str, mirror_augment: bool = False
+) -> tuple[dict[str, Any], float]:
+    """Return ``(best_params, best_loso_value)`` from the model's tuning file."""
+    suffix = "_augment" if mirror_augment else ""
+    path = root / f"tuning_{model}{suffix}.json"
     if not path.exists():
         msg = f"No tuning file {path}; run `just tune {model}` first."
         raise ValueError(msg)
@@ -181,8 +190,18 @@ def main(argv: list[str] | None = None) -> int:
         help="upload the existing <root>/export/<model>/ artifact instead of re-fitting",
     )
     parser.add_argument("--force", action="store_true", help="override the test scored-once guard")
+    parser.add_argument(
+        "--mirror-augment",
+        action="store_true",
+        help="fit on each pool clip plus its mirrored twin; reads tuning_<model>_augment.json, "
+        "writes export/<model>_augment/, scores the raw test split once under the "
+        "variant key <model>-augment",
+    )
     args = parser.parse_args(argv)
-    artifact = args.root / "export" / args.model
+    variant = f"{args.model}-augment" if args.mirror_augment else args.model
+    artifact = (
+        args.root / "export" / (f"{args.model}_augment" if args.mirror_augment else args.model)
+    )
 
     if args.upload_only:
         if not args.repo_id:
@@ -194,27 +213,35 @@ def main(argv: list[str] | None = None) -> int:
         print(f"uploaded {artifact} to https://huggingface.co/{args.repo_id}")
         return 0
 
-    best_params, best_loso = load_best_params(args.root, args.model)
+    best_params, best_loso = load_best_params(args.root, args.model, args.mirror_augment)
     samples = load_dataset(args.root / "annotations.csv", args.root / "landmarks")
     assignment = assign_splits({sample.signer for sample in samples})
     validate_split_counts(assignment)
     pool = tuning_pool(samples)
+    if args.mirror_augment:
+        pool = mirror_augment(pool)
     test = split_samples(samples, SPLIT_TEST)
     fingerprint = dataset_fingerprint(args.root / "annotations.csv", args.root / "landmarks")
     # Checked before any fitting, so a blocked run never trains anything.
-    assert_test_not_scored(args.root, fingerprint, [args.model], args.force)
+    assert_test_not_scored(args.root, fingerprint, [variant], args.force)
 
     clips = prepare_clips(pool, args.model)
     fitted = build_model(args.model, seed=args.seed, **best_params)
     fitted.fit([clip.features for clip in clips], [clip.label for clip in clips])
-    result = evaluate_model(fitted, test, bench=f"export-{args.model}", split=SPLIT_TEST)
-    record_test_scoring(args.root, fingerprint, [args.model], f"export-{args.model}")
+    # The sealed test split is always scored raw: augmentation is training-only.
+    result = evaluate_model(fitted, test, bench=f"export-{variant}", split=SPLIT_TEST)
+    record_test_scoring(args.root, fingerprint, [variant], f"export-{variant}")
 
+    trained_on = "train + validation signers (the tuning pool)"
+    if args.mirror_augment:
+        trained_on += ", with mirror augmentation (each clip fitted with its horizontal twin)"
     metadata = {
         "hyperparameters": best_params,
         "seed": args.seed,
         "repo_id": args.repo_id,
-        "trained_on": "train + validation signers (the tuning pool)",
+        "mirror_augment": args.mirror_augment,
+        "fit_clips": len(clips),
+        "trained_on": trained_on,
         "metrics": {
             "loso_macro_top1": best_loso,
             "test_macro_top1": result.macro,
@@ -225,11 +252,15 @@ def main(argv: list[str] | None = None) -> int:
     config = save_artifact(fitted, artifact, metadata)
     (artifact / "README.md").write_text(render_model_card(config), encoding="utf-8")
 
-    print(f"fitted {args.model} on {len(clips)} pool clips with {best_params}")
+    print(f"fitted {variant} on {len(clips)} pool clips with {best_params}")
     print(f"test macro top-1 (scored once): {result.macro:.3f} on {result.n_samples} clips")
     print(f"artifact written to {artifact}")
     if args.repo_id:
-        print(f"next: just publish {args.model} {args.repo_id}")
+        flag = " --mirror-augment" if args.mirror_augment else ""
+        print(
+            f"next: uv run --locked python -m signpy.bench.export --model {args.model}{flag} "
+            f"--repo-id {args.repo_id} --upload-only"
+        )
     return 0
 
 

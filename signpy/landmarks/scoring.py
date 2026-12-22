@@ -10,7 +10,9 @@ from typing import Any
 import numpy as np
 
 WRIST = 0
+INDEX_MCP = 5
 MIDDLE_MCP = 9
+PINKY_MCP = 17
 HAND_LANDMARKS = 21
 
 HAND_CONNECTIONS: tuple[tuple[int, int], ...] = (
@@ -55,6 +57,23 @@ def normalize_hand_plain(landmarks: np.ndarray) -> np.ndarray:
         msg = "Hand scale is too small: the wrist and middle MCP landmarks overlap."
         raise ValueError(msg)
     return (landmarks - wrist) / scale
+
+
+def chirality_sign(landmarks: np.ndarray) -> int:
+    """Return the chirality sign of one hand: -1, 0 or +1.
+
+    The signed area of the (wrist -> index MCP, wrist -> pinky MCP) vectors of
+    the plain-normalized hand. It is invariant to translation, scale and
+    in-plane rotation, and flips when the hand is mirrored left/right, so it
+    captures the hand chirality *as seen by the camera* — anatomical hand and
+    palm orientation combined, which cannot be separated from landmarks alone.
+    Returns 0 when the vectors are collinear.
+    """
+    normalized = normalize_hand_plain(landmarks)
+    index = normalized[INDEX_MCP]
+    pinky = normalized[PINKY_MCP]
+    area = index[0] * pinky[1] - index[1] * pinky[0]
+    return int(np.sign(area))
 
 
 def hand_from_frame(frame: dict[str, Any]) -> np.ndarray | None:
