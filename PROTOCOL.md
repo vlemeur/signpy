@@ -28,25 +28,37 @@ thresholds frozen before the first training run (75 / 85 → 13 train /
 ## How a model works
 
 The shipped model is `mlp` (with mirror augmentation, see below): a per-frame
-MLP whose frame votes are aggregated by majority vote over the clip.
+MLP. In the live app the capture chain runs in the browser and only the
+prediction runs on the server:
 
 ```mermaid
 flowchart LR
-    A[Webcam frame] --> B[MediaPipe<br/>21 hand landmarks x,y,z]
-    B --> C[Normalize<br/>wrist at origin,<br/>scale-invariant]
-    C --> D[MLP per frame<br/>63 → hidden → 26 logits]
-    D --> E[Majority vote<br/>over clip frames]
-    E --> F[Letter + top-5<br/>probabilities]
+    A["Webcam"] --> B["MediaPipe Tasks Vision<br/>in the browser, at video frame rate"]
+    B --> C["Neon skeleton overlay<br/>drawn every frame"]
+    B -->|"landmarks every 100 ms"| D["/api/predict<br/>rolling window of 10 frames, 1 s of history"]
+    D --> E["Normalize + MLP per frame<br/>63 → hidden → 26 logits"]
+    E --> F["Recency-weighted mean<br/>newest frame weighs 1, older 0.75× less"]
+    F --> G["Letter + top-5 probabilities"]
 ```
 
 - **Normalization** (`normalize_hand_plain`): translate so the wrist is at the
-  origin, rotate to a canonical hand orientation, divide by hand size — the
-  representation is invariant to position, rotation and scale in the image.
+  origin and divide by hand size — invariant to position and scale. In-plane
+  rotation is kept as-is: it carries sign information, and rotating on the
+  noisy wrist-to-middle-MCP direction hurts cross-signer generalization.
 - **MLP**: one hidden layer (width tuned), ReLU, linear head to 26 logits,
   trained with Adam + cross-entropy on individual frames.
-- **Aggregation**: each frame of the clip votes for a letter; the clip
-  prediction is the majority vote (ties broken to the lowest index). The app
-  additionally shows the top-5 letters with their vote shares.
+- **Benchmark aggregation**: on evaluation clips, each frame votes for a
+  letter and the clip prediction is the majority vote (ties broken to the
+  lowest index).
+- **Live aggregation**: the app averages per-frame probabilities over a
+  rolling window of the last 10 frames (1 s of history at the 100 ms
+  cadence) with exponential recency weighting — the newest frame weighs 1
+  and each older frame 0.75× less — so a newly signed letter dominates the
+  panel within ~0.3–1 s while ambiguous poses stay smoothed. The window
+  clears after 6 consecutive hand-less frames (600 ms), and the first
+  prediction appears after 3 frames (300 ms). The camera auto-starts on page
+  load; the skeleton overlay is drawn in the browser at video frame rate, so
+  it never lags behind the hand.
 
 Other architectures in the benchmark (`signpy/bench/models.py`): `chance`,
 `prototype`, `logreg`, `randomforest`, `histgb` (frame-level baselines),
@@ -57,19 +69,19 @@ trajectory features).
 
 ```mermaid
 flowchart TD
-    A[19 annotated videos] --> B[Hash-frozen signer splits<br/>13 train / 3 validation / 3 test]
-    B --> C[Tuning pool<br/>train + validation, 416 clips, 16 signers]
-    B --> Z[Sealed test split<br/>78 clips, 3 signers]
-    C --> D{Mirror augmentation?}
-    D -->|no| E[Optuna study signpy-mlp<br/>330 trials]
-    D -->|yes| F[Pool doubled with horizontal twins<br/>832 clips]
-    F --> G[Optuna study signpy-mlp-augment<br/>50 trials]
-    E --> H[Leave-one-signer-out CV<br/>16 folds per trial]
+    A["19 annotated videos"] --> B["Hash-frozen signer splits<br/>13 train / 3 validation / 3 test"]
+    B --> C["Tuning pool<br/>train + validation, 416 clips, 16 signers"]
+    B --> Z["Sealed test split<br/>78 clips, 3 signers"]
+    C --> D{"Mirror augmentation?"}
+    D -->|"no"| E["Optuna study signpy-mlp<br/>330 trials"]
+    D -->|"yes"| F["Pool doubled with horizontal twins<br/>832 clips"]
+    F --> G["Optuna study signpy-mlp-augment<br/>50 trials"]
+    E --> H["Leave-one-signer-out CV<br/>16 folds per trial"]
     G --> H
-    H --> I[BEST hyperparameters<br/>by mean macro top-1 across folds]
-    I --> J[Final fit on the whole pool<br/>+ mirror twins if augment]
-    J --> K[ONE-SHOT scoring<br/>on the sealed test split]
-    K --> L[Export config.json + model.pt<br/>→ Hugging Face → Streamlit app]
+    H --> I["BEST hyperparameters<br/>by mean macro top-1 across folds"]
+    I --> J["Final fit on the whole pool<br/>+ mirror twins if augment"]
+    J --> K["ONE-SHOT scoring<br/>on the sealed test split"]
+    K --> L["Export config.json + model.pt<br/>→ Hugging Face → Gradio app"]
     Z --> K
 ```
 

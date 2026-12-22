@@ -41,9 +41,9 @@ all:
     just check
     just test
 
-# Run the Streamlit application
+# Run the Gradio application (http://localhost:7860)
 run:
-    uv run --locked streamlit run signpy/app/signstream.py
+    uv run --locked python -m signpy.app.web
 
 # Build the wheel and source distribution
 build:
@@ -55,7 +55,7 @@ install-kernel:
 
 # Build and run the Docker application
 docker:
-    sh .streamlit/build.sh
+    sh docker/build.sh
 
 # Run or resume an Optuna study for one model (mlp, gru, gru_motion, histgb)
 # Trials persist in data/optuna.db and are tracked in MLflow

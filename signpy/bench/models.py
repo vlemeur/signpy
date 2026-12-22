@@ -202,18 +202,31 @@ class MLPModel(FrameModel):
             logits = self.net(torch.tensor(features[None, :], dtype=torch.float32))
         return int(logits.argmax(dim=1)[0])
 
-    def predict_proba(self, sequence: np.ndarray) -> np.ndarray:
+    def predict_proba(
+        self, sequence: np.ndarray, frame_weights: np.ndarray | None = None
+    ) -> np.ndarray:
         """Return the mean softmax probability of each letter over the clip's frames.
 
         The result has shape ``(NUM_CLASSES,)``. Unlike :meth:`predict`, which
         majority-votes the per-frame argmax, this averages the per-frame
         probabilities — used by the app to display the top candidate letters.
+        ``frame_weights`` optionally reweights the per-frame average (the live
+        app passes exponential recency weights so recent frames dominate);
+        the default ``None`` keeps the uniform mean used by the benchmark.
         """
         assert self.net is not None
+        if frame_weights is not None and len(frame_weights) != len(sequence):
+            msg = f"Expected {len(sequence)} frame weights, got {len(frame_weights)}."
+            raise ValueError(msg)
         with torch.no_grad():
             frames = np.array([flatten(frame) for frame in sequence])
             logits = self.net(torch.tensor(frames, dtype=torch.float32))
-            return torch.softmax(logits, dim=1).mean(dim=0).numpy()
+            probabilities = torch.softmax(logits, dim=1)
+            if frame_weights is None:
+                return probabilities.mean(dim=0).numpy()
+            weights = torch.tensor(np.asarray(frame_weights), dtype=torch.float32)
+            weighted = (probabilities * weights[:, None]).sum(dim=0) / weights.sum()
+            return weighted.numpy()
 
 
 def build_gru_nets(input_size: int, hidden: int) -> tuple[torch.nn.GRU, torch.nn.Linear]:

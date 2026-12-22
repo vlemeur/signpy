@@ -1,4 +1,4 @@
-"""Serve the published recognition model inside the Streamlit app.
+"""Serve the published recognition model inside the web app.
 
 The predictor is downloaded from the Hugging Face Hub on first use and cached
 by ``huggingface_hub`` afterwards. Set ``SIGNPY_MODEL_REPO`` to another repo id,
@@ -11,7 +11,7 @@ repos you trust.
 
 import os
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 import numpy as np
 from huggingface_hub import snapshot_download
@@ -24,6 +24,20 @@ from signpy.landmarks.scoring import normalize_hand_plain
 DEFAULT_REPO_ID = "vlemeur/signpy-mlp"
 ENV_REPO = "SIGNPY_MODEL_REPO"
 DOWNLOAD_PATTERNS = ["config.json", "model.*", "README.md"]
+
+
+class PredictorLike(Protocol):
+    """The predictor interface the web app needs (satisfied by ``Predictor``)."""
+
+    @property
+    def name(self) -> str: ...
+
+    @property
+    def metrics(self) -> dict[str, Any]: ...
+
+    def probabilities(
+        self, frames: np.ndarray, frame_weights: np.ndarray | None = None
+    ) -> np.ndarray: ...
 
 
 class Predictor:
@@ -57,16 +71,20 @@ class Predictor:
         """Predict the letter of raw ``(n_frames, 21, 3)`` capture frames."""
         return LETTERS[self._model.predict(self._features(frames))]
 
-    def probabilities(self, frames: np.ndarray) -> np.ndarray:
+    def probabilities(
+        self, frames: np.ndarray, frame_weights: np.ndarray | None = None
+    ) -> np.ndarray:
         """Return the probability of each letter for raw capture frames.
 
         The result has shape ``(len(LETTERS),)``. Models without a
         ``predict_proba`` (e.g. the GRU) fall back to a one-hot vector on
-        their prediction.
+        their prediction. ``frame_weights`` optionally reweights the per-frame
+        average (recency weighting in the live app); models without per-frame
+        probabilities ignore it.
         """
         features = self._features(frames)
         if isinstance(self._model, MLPModel):
-            return np.asarray(self._model.predict_proba(features), dtype=float)
+            return np.asarray(self._model.predict_proba(features, frame_weights), dtype=float)
         probabilities = np.zeros(len(LETTERS))
         probabilities[self._model.predict(features)] = 1.0
         return probabilities

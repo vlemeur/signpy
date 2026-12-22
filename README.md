@@ -4,8 +4,8 @@
 [![CI](https://github.com/vlemeur/signpy/actions/workflows/ci.yaml/badge.svg)](https://github.com/vlemeur/signpy/actions/workflows/ci.yaml)
 
 Real-time recognition of the LSF manual alphabet (dactylologie) from your
-webcam. A Streamlit app captures hand landmarks with MediaPipe and predicts
-the signed letter continuously — no button, no recording step.
+webcam. A Gradio app runs MediaPipe hand detection in the browser and
+predicts the signed letter continuously — no button, no recording step.
 
 **Status**: working recognition model, evaluated on a small signer pool —
 0.80 macro top-1 in leave-one-signer-out tuning, 0.58 on a sealed test split
@@ -19,7 +19,7 @@ Requires [uv](https://docs.astral.sh/uv/) and [just](https://github.com/casey/ju
 
 ```sh
 just setup          # install dependencies + git hooks
-just run            # http://localhost:8501
+just run            # http://localhost:7860
 ```
 
 The recognition model is downloaded from Hugging Face
@@ -39,6 +39,10 @@ SIGNPY_MODEL_REPO=<user>/<repo> just run                # another HF repo
 3. Tips for better predictions: keep the hand large in the frame (at least
    ~10 % of the width), in good light, and sign clearly — small or backlit
    hands are the main source of errors.
+
+Hand detection runs in the browser (MediaPipe Tasks Vision, loaded from CDN
+on first use and cached by the browser); only the prediction model is
+downloaded from Hugging Face.
 
 ## Dataset
 

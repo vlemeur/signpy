@@ -1,66 +1,66 @@
-"""Tests for the Streamlit application (offline, mocked component and predictor)."""
+"""Tests for the Gradio web app (offline, fake predictor)."""
 
 from pathlib import Path
 
+import gradio as gr
 import numpy as np
 import pytest
-from PIL import Image
-from streamlit.testing.v1 import AppTest
+from fastapi import FastAPI
 
-import signpy.app.signstream as signstream
 from signpy.app.model import load_predictor
-from signpy.app.paths import PATH_LOGO, PATH_LSF_ALPHABET, PATH_SIGN_CAPTURE
+from signpy.app.paths import PATH_LSF_ALPHABET
+from signpy.app.theme import (
+    APP_JS,
+    BG_DARK,
+    NEON,
+    PINK,
+    cyberpunk_css,
+    cyberpunk_theme,
+    footer_html,
+    header_html,
+    stage_html,
+)
+from signpy.app.web import (
+    EMPTY_STREAK_LIMIT,
+    LIVE_WINDOW,
+    MODEL_UNAVAILABLE_HTML,
+    RECENCY_DECAY,
+    LiveWindow,
+    build_app,
+    make_server,
+    predict_payload,
+    recency_weights,
+    render_prediction,
+)
 from signpy.bench.artifact import save_artifact
 from signpy.bench.dataset import LETTERS, motion_features
 from signpy.bench.models import GRUMotionModel, MLPModel
-from signpy.landmarks.scoring import normalize_hand_plain
-
-PAGE = "from signpy.app.signstream import dactylology_page\ndactylology_page()"
+from signpy.landmarks.scoring import HAND_LANDMARKS, normalize_hand_plain
 
 
 def _fake_hand(seed: int = 0) -> np.ndarray:
     rng = np.random.default_rng(seed)
-    hand = rng.normal(size=(21, 3))
+    hand = rng.normal(size=(HAND_LANDMARKS, 3))
     hand[0] = (0.0, 0.0, 0.0)
     hand[9] = (0.0, -1.0, 0.0)
     return hand
 
 
-def _live_payload(time_ms: int, hand: np.ndarray | None = None) -> dict:
-    hands = []
-    if hand is not None:
-        hands = [
-            {
-                "handedness": "Right",
-                "landmarks": [{"x": float(x), "y": float(y), "z": float(z)} for x, y, z in hand],
-            }
-        ]
-    return {"status": "live", "frames": [{"timeMs": time_ms, "hands": hands}]}
+def _landmarks(seed: int = 0) -> list[list[float]]:
+    return _fake_hand(seed).tolist()
 
 
 class _FakePredictor:
     name = "mlp"
     metrics = {"test_macro_top1": 0.75, "test_samples": 15}
 
-    def probabilities(self, frames: np.ndarray) -> np.ndarray:
+    def probabilities(
+        self, frames: np.ndarray, frame_weights: np.ndarray | None = None
+    ) -> np.ndarray:
         probs = np.full(len(LETTERS), 0.01)
         probs[1] = 0.6  # B
         probs[0] = 0.2  # A
         return probs / probs.sum()
-
-
-def test_packaged_logo() -> None:
-    with Image.open(PATH_LOGO) as logo:
-        logo.verify()
-
-
-def test_component_frontend_is_packaged() -> None:
-    index_html = (PATH_SIGN_CAPTURE / "index.html").read_text()
-    assert "tasks-vision@" in index_html
-    assert "vision_bundle.mjs" in index_html
-    assert "streamlit:componentReady" in index_html
-    assert 'sendToStreamlit("streamlit:componentReady", { apiVersion: 1 })' in index_html
-    assert "getUserMedia" in index_html
 
 
 def test_lsf_alphabet_vignettes_are_packaged() -> None:
@@ -70,61 +70,196 @@ def test_lsf_alphabet_vignettes_are_packaged() -> None:
         assert (PATH_LSF_ALPHABET / f"{letter}.png").is_file(), letter
 
 
-def test_dactylology_page_without_model(monkeypatch) -> None:
-    def _unavailable() -> None:
-        raise OSError("offline")
-
-    monkeypatch.setattr(signstream, "_cached_predictor", _unavailable)
-    app = AppTest.from_string(PAGE).run(timeout=30)
-    assert not app.exception
-    assert "unavailable" in app.warning[0].value
-
-
-def test_dactylology_page_shows_empty_state_without_capture(monkeypatch) -> None:
-    monkeypatch.setattr(signstream, "_cached_predictor", lambda: _FakePredictor())
-    monkeypatch.setattr(signstream, "sign_capture", lambda key, **args: None)
-    app = AppTest.from_string(PAGE).run(timeout=30)
-    assert not app.exception
-    assert "Show your hand" in app.info[0].value
-    assert len(app.metric) == 0
+def test_live_window_needs_min_frames_and_rolls() -> None:
+    window = LiveWindow()
+    assert not window.ready()
+    window.push(_fake_hand())
+    window.push(_fake_hand())
+    assert not window.ready()
+    window.push(_fake_hand())
+    assert window.ready()
+    for index in range(LIVE_WINDOW + 5):
+        window.push(_fake_hand(seed=index))
+    assert len(window.frames) == LIVE_WINDOW
 
 
-def test_dactylology_page_recognizes_continuously(monkeypatch) -> None:
-    monkeypatch.setattr(signstream, "_cached_predictor", lambda: _FakePredictor())
-    state = {"payload": None}
-    monkeypatch.setattr(signstream, "sign_capture", lambda key, **args: state["payload"])
+def test_live_window_clears_after_consecutive_empty_frames() -> None:
+    window = LiveWindow()
+    for _ in range(3):
+        window.push(_fake_hand())
+    window.push(None)
+    assert len(window.frames) == 3  # one empty frame does not clear
+    for _ in range(EMPTY_STREAK_LIMIT - 1):
+        window.push(None)
+    assert len(window.frames) == 0
+    assert not window.ready()
+    window.push(_fake_hand())
+    assert window.empty_streak == 0
 
-    app = AppTest.from_string(PAGE)
-    app.run(timeout=30)
-    assert "Show your hand" in app.info[0].value
 
-    # Three live frames with growing timestamps: the prediction appears.
-    for time_ms in (100, 200, 300):
-        state["payload"] = _live_payload(time_ms, _fake_hand())
-        app.run(timeout=30)
-    assert not app.exception
-    assert app.metric[0].label == "Predicted letter"
-    assert app.metric[0].value == "B"
-    assert len(app.session_state["live_frames"]) == 3
+def test_render_prediction_shows_top_candidates() -> None:
+    window = LiveWindow()
+    for _ in range(3):
+        window.push(_fake_hand())
+    html = render_prediction(_FakePredictor(), window)
+    assert 'signpy-predicted">B<' in html
+    assert html.count("signpy-row") == 5
+    assert "data:image/png;base64" in html  # vignettes embedded
+    assert "58%" in html  # top candidate probability (0.6 / 1.04 normalized)
 
-    # A rerun carrying the same payload is deduplicated by timeMs: the window
-    # does not grow and the prediction persists.
-    app.run(timeout=30)
-    assert not app.exception
-    assert len(app.session_state["live_frames"]) == 3
-    assert app.metric[0].value == "B"
 
-    # A new frame extends the rolling window.
-    state["payload"] = _live_payload(400, _fake_hand())
-    app.run(timeout=30)
-    assert len(app.session_state["live_frames"]) == 4
+def test_render_prediction_waits_for_enough_frames() -> None:
+    html = render_prediction(_FakePredictor(), LiveWindow())
+    assert "Show your hand" in html
+    assert "signpy-predicted" not in html
 
-    # Three consecutive frames without a hand clear the window.
-    for time_ms in (500, 600, 700):
-        state["payload"] = _live_payload(time_ms)
-        app.run(timeout=30)
-    assert len(app.session_state["live_frames"]) == 0
-    assert "Show your hand" in app.info[0].value
+
+def test_recency_weights_favor_the_newest_frame() -> None:
+    weights = recency_weights(4)
+    assert weights[-1] == 1.0  # the newest frame weighs 1
+    assert weights[0] == pytest.approx(RECENCY_DECAY**3)
+    assert list(weights) == sorted(weights)  # monotone toward the newest frame
+
+
+def test_render_prediction_passes_recency_weights() -> None:
+    class _RecordingPredictor(_FakePredictor):
+        received: np.ndarray | None = None
+
+        def probabilities(
+            self, frames: np.ndarray, frame_weights: np.ndarray | None = None
+        ) -> np.ndarray:
+            self.received = frame_weights
+            return super().probabilities(frames, frame_weights)
+
+    predictor = _RecordingPredictor()
+    window = LiveWindow()
+    for seed in range(3):
+        window.push(_fake_hand(seed))
+    render_prediction(predictor, window)
+    assert predictor.received is not None
+    np.testing.assert_allclose(predictor.received, recency_weights(3))
+
+
+def test_predict_payload_predicts_after_min_frames() -> None:
+    windows: dict[str, LiveWindow] = {}
+    html = predict_payload("client", _landmarks(), _FakePredictor(), windows)
+    assert "Show your hand" in html  # not enough frames yet
+    predict_payload("client", _landmarks(1), _FakePredictor(), windows)
+    html = predict_payload("client", _landmarks(2), _FakePredictor(), windows)
+    assert 'signpy-predicted">B<' in html
+    assert len(windows["client"].frames) == 3
+
+
+def test_predict_payload_clears_window_on_handless_frames() -> None:
+    windows: dict[str, LiveWindow] = {}
+    for seed in range(3):
+        predict_payload("client", _landmarks(seed), _FakePredictor(), windows)
+    assert len(windows["client"].frames) == 3
+    for _ in range(EMPTY_STREAK_LIMIT):
+        html = predict_payload("client", [], _FakePredictor(), windows)
+    assert len(windows["client"].frames) == 0
+    assert "Show your hand" in html
+
+
+def test_predict_payload_keeps_windows_per_client() -> None:
+    windows: dict[str, LiveWindow] = {}
+    predict_payload("alice", _landmarks(), _FakePredictor(), windows)
+    predict_payload("bob", _landmarks(), _FakePredictor(), windows)
+    predict_payload("alice", _landmarks(1), _FakePredictor(), windows)
+    assert len(windows["alice"].frames) == 2
+    assert len(windows["bob"].frames) == 1
+
+
+def test_predict_payload_ignores_malformed_landmarks() -> None:
+    windows: dict[str, LiveWindow] = {}
+    html = predict_payload("client", [[0.0, 0.0, 0.0]] * 5, _FakePredictor(), windows)
+    assert len(windows["client"].frames) == 0  # wrong point count: frame ignored
+    assert "Show your hand" in html
+
+
+def test_predict_payload_without_predictor_reports_unavailable() -> None:
+    windows: dict[str, LiveWindow] = {}
+    html = predict_payload("client", _landmarks(), None, windows)
+    assert html == MODEL_UNAVAILABLE_HTML
+
+
+class _ValidatingPredictor(_FakePredictor):
+    """Fake predictor that normalizes frames like the real Predictor does."""
+
+    def probabilities(
+        self, frames: np.ndarray, frame_weights: np.ndarray | None = None
+    ) -> np.ndarray:
+        for frame in frames:
+            normalize_hand_plain(frame)  # raises ValueError on degenerate hands
+        return super().probabilities(frames, frame_weights)
+
+
+def test_predict_payload_resets_window_on_degenerate_hand() -> None:
+    windows: dict[str, LiveWindow] = {}
+    for seed in range(3):
+        predict_payload("client", _landmarks(seed), _ValidatingPredictor(), windows)
+    degenerate = _fake_hand().tolist()
+    for point in degenerate:
+        point[0] = point[1] = point[2] = 0.0  # zero scale everywhere
+    html = predict_payload("client", degenerate, _ValidatingPredictor(), windows)
+    assert len(windows["client"].frames) == 0
+    assert "Show your hand" in html
+
+
+def test_build_app_constructs_blocks_offline() -> None:
+    demo = build_app(_FakePredictor())
+    assert isinstance(demo, gr.Blocks)
+    assert isinstance(build_app(None), gr.Blocks)
+
+
+def test_make_server_exposes_the_predict_api() -> None:
+    app = make_server(_FakePredictor())
+    assert isinstance(app, FastAPI)
+    paths = {getattr(route, "path", None) for route in app.routes}
+    assert "/api/predict" in paths
+
+
+def test_stage_html_has_video_overlay_and_status() -> None:
+    html = stage_html()
+    assert 'id="signpy-video"' in html
+    assert 'id="signpy-overlay"' in html
+    assert 'id="signpy-status"' in html
+
+
+def test_app_js_auto_starts_camera_and_posts_landmarks() -> None:
+    assert "getUserMedia" in APP_JS
+    assert "detectForVideo" in APP_JS
+    assert "requestAnimationFrame" in APP_JS  # detection at video frame rate
+    assert "'/api/predict'" in APP_JS
+    assert "DOMContentLoaded" in APP_JS  # auto-start on page load
+    assert "signpy-panel" in APP_JS
+
+
+def test_cyberpunk_css_embeds_fonts_and_palette() -> None:
+    css = cyberpunk_css()
+    assert "@font-face" in css
+    assert "Orbitron" in css and "SourceCodePro" in css
+    assert "data:font/ttf;base64" in css
+    for color in (PINK, NEON, BG_DARK):
+        assert color in css
+    assert "#signpy-stage" in css
+    assert "scaleX(-1)" in css  # the stage mirror
+
+
+def test_cyberpunk_theme_applies_the_palette() -> None:
+    theme = cyberpunk_theme()
+    assert theme.body_background_fill == BG_DARK
+    assert theme.body_text_color == NEON
+    assert theme.button_primary_background_fill == PINK
+
+
+def test_header_and_footer_html() -> None:
+    header = header_html()
+    assert "SignPy" in header
+    assert "<img" not in header  # no logo in the header
+    footer = footer_html({"test_macro_top1": 0.75, "test_samples": 15})
+    assert "0.750" in footer and "Wikimedia Commons" in footer
+    assert "0.750" not in footer_html({})
 
 
 def test_load_predictor_serves_a_local_artifact(tmp_path: Path) -> None:
