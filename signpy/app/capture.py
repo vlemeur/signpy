@@ -1,4 +1,4 @@
-"""Expose the browser-side sign capture Streamlit component."""
+"""Expose the browser-side live sign capture Streamlit component."""
 
 from typing import Any
 
@@ -10,13 +10,15 @@ _component_func = components.declare_component("sign_capture", path=str(PATH_SIG
 
 
 def sign_capture(key: str, **args: Any) -> dict[str, Any] | None:
-    """Render the capture component and return its latest payload.
+    """Render the live capture component and return its latest payload.
 
-    The component runs MediaPipe hand landmark detection in the browser and
-    only sends landmark coordinates back. Extra keyword arguments are forwarded
-    to the component frontend: ``import_mode`` (bool) switches it from the
-    webcam to the video import flow and ``video_url`` (data URL) is the clip to
-    analyze. The component returns ``None`` until the user triggers a capture.
+    The component runs MediaPipe hand landmark detection in the browser and,
+    while the camera is on, streams one frame every ~300 ms as
+    ``{"status": "live", "frames": [{"timeMs": ..., "hands": [...]}]}``.
+    Each message triggers a Streamlit rerun, which is what makes the
+    recognition continuous. The component returns ``None`` until the camera
+    starts streaming. Extra keyword arguments are forwarded to the component
+    frontend.
     """
     payload = _component_func(key=key, default=None, **args)
     if payload is None:

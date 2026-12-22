@@ -49,10 +49,6 @@ run:
 build:
     uv build
 
-# Build Sphinx documentation
-docs:
-    uv run --locked --group docs sphinx-build -W --keep-going docs docs/_build
-
 # Register a Jupyter kernel for the project
 install-kernel:
     uv run --locked --group notebooks python -m ipykernel install --user --name=signpy
@@ -75,3 +71,19 @@ mlflow-ui:
 # Writes data/tuning_distributions.html (local cache, never committed)
 viz:
     uv run --locked python -m signpy.bench.viz
+
+# Fit the final model on train+val with its best tuned params, score the sealed
+# test split ONCE (one-shot protocol) and export the artifact to data/export/<model>/
+# Usage: just export mlp        # or: just export gru_motion / histgb / gru
+export model="mlp":
+    uv run --locked python -m signpy.bench.export --model {{model}}
+
+# Upload the exported artifact to Hugging Face (user-run, requires HF_TOKEN)
+# Usage: just publish mlp vlemeur/signpy-mlp
+publish model="mlp" repo="vlemeur/signpy-mlp":
+    uv run --locked python -m signpy.bench.export --model {{model}} --repo-id {{repo}} --upload-only
+
+# Render per-letter hand-skeleton target images from the dataset prototypes
+# Preview in data/alphabet_skeletons/ (local cache, never committed)
+render-targets:
+    uv run --locked python -m signpy.bench.render_targets

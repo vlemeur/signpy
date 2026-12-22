@@ -57,21 +57,61 @@ class Sample:
         hand scale of the clip. Unlike ``plain()``, this preserves global hand
         motion while remaining invariant to camera translation and distance.
         """
-        if len(self.frames) == 0:
-            msg = "Cannot compute motion features on an empty sequence."
-            raise ValueError(msg)
-        plain = self.plain().reshape(len(self.frames), HAND_LANDMARKS * 3)
-        wrist = self.frames[:, WRIST, :2]
-        scales = np.linalg.norm(
-            self.frames[:, MIDDLE_MCP, :] - self.frames[:, WRIST, :],
-            axis=1,
-        )
-        scale = float(np.median(scales))
-        if scale < 1e-6:
-            msg = "Hand scale is too small: the wrist and middle-MCP landmarks overlap."
-            raise ValueError(msg)
-        trajectory = (wrist - wrist.mean(axis=0)) / scale
-        return np.concatenate([plain, trajectory], axis=1)
+        return motion_features(self.frames)
+
+
+def mirror_sample(sample: Sample) -> Sample:
+    """Return the horizontally mirrored twin of ``sample``.
+
+    The twin flips x like a mirrored video would (``x -> 1 - x`` in normalized
+    image coordinates), keeping the same label, signer and split: a mirrored
+    letter is still the same letter, signed by the other hand. Mirrored twins
+    therefore stay in the same cross-validation fold as their original.
+    """
+    frames = sample.frames.copy()
+    frames[:, :, 0] = 1.0 - frames[:, :, 0]
+    return Sample(
+        video_id=sample.video_id,
+        signer=sample.signer,
+        letter=sample.letter,
+        frames=frames,
+        split=sample.split,
+    )
+
+
+def mirror_augment(samples: list[Sample]) -> list[Sample]:
+    """Return ``samples`` plus their mirrored twins: both chiralities per clip.
+
+    Data augmentation against chirality shortcuts: the model sees every letter
+    of every signer as left- and right-handed, instead of relying on the
+    dataset's chirality majority. Originals come first, twins second.
+    """
+    return list(samples) + [mirror_sample(sample) for sample in samples]
+
+
+def motion_features(frames: np.ndarray) -> np.ndarray:
+    """Return plain hand shapes plus the 2D wrist trajectory, shape ``(n, 65)``.
+
+    ``frames`` are raw ``(n, 21, 3)`` landmarks. This is the feature computation
+    of ``gru_motion``, shared by training (:meth:`Sample.plain_motion`) and
+    inference (the app predictor), so both see identical inputs.
+    """
+    if len(frames) == 0:
+        msg = "Cannot compute motion features on an empty sequence."
+        raise ValueError(msg)
+    plain = np.array([normalize_hand_plain(frame) for frame in frames])
+    plain = plain.reshape(len(frames), HAND_LANDMARKS * 3)
+    wrist = frames[:, WRIST, :2]
+    scales = np.linalg.norm(
+        frames[:, MIDDLE_MCP, :] - frames[:, WRIST, :],
+        axis=1,
+    )
+    scale = float(np.median(scales))
+    if scale < 1e-6:
+        msg = "Hand scale is too small: the wrist and middle-MCP landmarks overlap."
+        raise ValueError(msg)
+    trajectory = (wrist - wrist.mean(axis=0)) / scale
+    return np.concatenate([plain, trajectory], axis=1)
 
 
 def model_features(sample: Sample, model: str | None = None) -> np.ndarray:

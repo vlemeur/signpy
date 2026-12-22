@@ -14,6 +14,12 @@ Usage (user-run)::
     uv run --locked python -m signpy.bench.tune --model gru --trials 15
     uv run --locked python -m signpy.bench.tune --model gru_motion --trials 30
     uv run --locked python -m signpy.bench.tune --model histgb --trials 30
+    uv run --locked python -m signpy.bench.tune --model mlp --trials 50 --mirror-augment
+
+With ``--mirror-augment``, every pool clip is doubled with its horizontally
+mirrored twin (both chiralities per letter, see ``mirror_augment``). The
+variant gets its own study (``signpy-<model>-augment``), MLflow experiment and
+``tuning_<model>_augment.json`` file, so it never mixes with the raw baseline.
 
 The best hyperparameters across all batches are printed and written to
 ``<root>/tuning_<model>.json`` (local cache, never committed). Studies persist
@@ -50,7 +56,7 @@ from optuna.distributions import (
     IntDistribution,
 )
 
-from signpy.bench.dataset import Sample, load_dataset, model_features
+from signpy.bench.dataset import Sample, load_dataset, mirror_augment, model_features
 from signpy.bench.metrics import macro_accuracy
 from signpy.bench.models import build_model
 from signpy.bench.splits import SPLIT_TEST
@@ -164,10 +170,15 @@ def suggest_params(trial: optuna.Trial, model: str) -> dict:
     return params
 
 
-def open_study(model: str, root: Path, seed: int) -> optuna.Study:
-    """Open or create the persistent Optuna study for ``model``."""
+def open_study(model: str, root: Path, seed: int, suffix: str = "") -> optuna.Study:
+    """Open or create the persistent Optuna study for ``model``.
+
+    ``suffix`` separates variants (e.g. ``"-augment"`` for mirror-augmented
+    pools) into their own study, so a variant never mixes its trials with the
+    raw baseline study of the same model.
+    """
     return optuna.create_study(
-        study_name=f"signpy-{model}",
+        study_name=f"signpy-{model}{suffix}",
         storage=f"sqlite:///{root / 'optuna.db'}",
         direction="maximize",
         sampler=optuna.samplers.TPESampler(seed=seed),
@@ -349,21 +360,31 @@ def main(argv: list[str] | None = None) -> int:
         default=0,
         help="parallel folds per trial (0 = all cores, 1 = sequential)",
     )
+    parser.add_argument(
+        "--mirror-augment",
+        action="store_true",
+        help="train on each clip plus its mirrored twin (both chiralities); "
+        "uses a separate study, MLflow experiment and tuning file",
+    )
     args = parser.parse_args(argv)
     jobs = args.jobs or os.cpu_count() or 1
+    suffix = "-augment" if args.mirror_augment else ""  # study, experiment, logs
+    file_suffix = "_augment" if args.mirror_augment else ""  # tuning file
 
     samples = load_dataset(args.root / "annotations.csv", args.root / "landmarks")
     pool = tuning_pool(samples)
+    if args.mirror_augment:
+        pool = mirror_augment(pool)
     folds = signer_folds(prepare_clips(pool, args.model))
     print(
-        f"tuning {args.model}: {len(pool)} clips from {len(folds)} signers, "
+        f"tuning {args.model}{suffix}: {len(pool)} clips from {len(folds)} signers, "
         f"{len(folds)} folds per trial on {jobs} job(s), {args.trials} new trials "
         f"({len(folds) * args.trials} fits total)"
     )
 
     mlflow.set_tracking_uri(f"sqlite:///{args.root / 'mlflow.db'}")
-    experiment = mlflow.set_experiment(f"signpy-{args.model}")
-    study = open_study(args.model, args.root, args.seed)
+    experiment = mlflow.set_experiment(f"signpy-{args.model}{suffix}")
+    study = open_study(args.model, args.root, args.seed, suffix=suffix)
     imported = import_mlflow_trials(
         study,
         mlflow.tracking.MlflowClient(),
@@ -382,17 +403,22 @@ def main(argv: list[str] | None = None) -> int:
             args.seed,
             track=True,
             jobs=jobs,
-            run_tags={"optuna_study": study.study_name, "model": args.model},
+            run_tags={
+                "optuna_study": study.study_name,
+                "model": args.model,
+                "mirror_augment": str(args.mirror_augment),
+            },
         ),
         n_trials=args.trials,
     )
 
     print(f"\nbest macro top-1 (leave-one-signer-out): {study.best_value:.3f}")
     print("best params:", json.dumps(study.best_params))
-    output = args.root / f"tuning_{args.model}.json"
+    output = args.root / f"tuning_{args.model}{file_suffix}.json"
     payload = json.dumps(
         {
             "model": args.model,
+            "mirror_augment": args.mirror_augment,
             "trials": len(study.trials),
             "batch_trials": args.trials,
             "seed": args.seed,

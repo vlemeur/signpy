@@ -126,6 +126,15 @@ def assert_test_not_scored(
             raise RuntimeError(msg)
 
 
+def record_test_scoring(root: Path, fingerprint: str, model_names: list[str], bench: str) -> None:
+    """Record a test scoring in the marker file (pair of assert_test_not_scored)."""
+    marker = _load_marker(root)
+    entry = marker.setdefault(fingerprint, {})
+    for name in model_names:
+        entry[name] = bench
+    _save_marker(root, marker)
+
+
 def score_split(
     root: Path,
     split: str,
@@ -166,11 +175,7 @@ def score_split(
         model.fit(train_features[use_motion], train_labels)
         results.append(evaluate_model(model, target, bench, split))
     if split == SPLIT_TEST:
-        marker = _load_marker(root)
-        entry = marker.setdefault(fingerprint, {})
-        for name in model_names:
-            entry[name] = bench
-        _save_marker(root, marker)
+        record_test_scoring(root, fingerprint, model_names, bench)
     return results
 
 

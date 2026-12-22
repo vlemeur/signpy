@@ -10,6 +10,7 @@ from signpy.bench.models import (
     FrameModel,
     GRUModel,
     GRUMotionModel,
+    MLPModel,
     Model,
     PrototypeModel,
     _majority_vote,
@@ -154,6 +155,17 @@ def test_torch_models_learn_separable_letters(name: str) -> None:
     for sequence in sequences:
         prediction = model.predict(sequence)
         assert 0 <= prediction < NUM_CLASSES
+
+
+def test_mlp_predict_proba_returns_a_probability_distribution() -> None:
+    sequences, labels = _dataset("ABC", n_sequences=2, n_frames=4)
+    model = build_model("mlp", seed=0, epochs=3)
+    assert isinstance(model, MLPModel)
+    model.fit(sequences, labels)
+    probabilities = model.predict_proba(sequences[0])
+    assert probabilities.shape == (NUM_CLASSES,)
+    assert probabilities.sum() == pytest.approx(1.0)
+    assert (probabilities >= 0).all()
 
 
 def test_gru_handles_variable_length_sequences() -> None:
