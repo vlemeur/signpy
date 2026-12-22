@@ -80,6 +80,11 @@ def test_hand_from_frame_rejects_invalid_frames() -> None:
     assert scoring.hand_from_frame(short) is None
 
 
+def test_hand_connections_cover_every_landmark() -> None:
+    touched = {index for pair in scoring.HAND_CONNECTIONS for index in pair}
+    assert touched == set(range(HAND_LANDMARKS))
+
+
 def test_hand_from_frame_extracts_first_hand() -> None:
     hand = _fake_hand()
     frame = {

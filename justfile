@@ -82,3 +82,8 @@ export model="mlp":
 # Usage: just publish mlp vlemeur/signpy-mlp
 publish model="mlp" repo="vlemeur/signpy-mlp":
     uv run --locked python -m signpy.bench.export --model {{model}} --repo-id {{repo}} --upload-only
+
+# Render per-letter hand-skeleton target images from the dataset prototypes
+# Preview in data/alphabet_skeletons/ (local cache, never committed)
+render-targets:
+    uv run --locked python -m signpy.bench.render_targets

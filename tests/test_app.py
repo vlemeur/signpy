@@ -9,7 +9,7 @@ from streamlit.testing.v1 import AppTest
 
 import signpy.app.signstream as signstream
 from signpy.app.model import load_predictor
-from signpy.app.paths import PATH_LOGO, PATH_SIGN_CAPTURE
+from signpy.app.paths import PATH_LOGO, PATH_LSF_ALPHABET, PATH_SIGN_CAPTURE
 from signpy.bench.artifact import save_artifact
 from signpy.bench.dataset import LETTERS, motion_features
 from signpy.bench.models import GRUMotionModel, MLPModel
@@ -61,6 +61,13 @@ def test_component_frontend_is_packaged() -> None:
     assert "streamlit:componentReady" in index_html
     assert 'sendToStreamlit("streamlit:componentReady", { apiVersion: 1 })' in index_html
     assert "getUserMedia" in index_html
+
+
+def test_lsf_alphabet_vignettes_are_packaged() -> None:
+    """Every letter needs its target vignette, plus the credit file."""
+    assert (PATH_LSF_ALPHABET / "CREDITS.md").is_file()
+    for letter in LETTERS:
+        assert (PATH_LSF_ALPHABET / f"{letter}.png").is_file(), letter
 
 
 def test_dactylology_page_without_model(monkeypatch) -> None:

@@ -9,7 +9,7 @@ from PIL import Image
 
 from signpy.app.capture import sign_capture
 from signpy.app.model import Predictor, load_predictor
-from signpy.app.paths import PATH_LOGO
+from signpy.app.paths import PATH_LOGO, PATH_LSF_ALPHABET
 from signpy.bench.dataset import LETTERS
 from signpy.landmarks.scoring import hand_from_frame
 
@@ -83,10 +83,14 @@ def _show_prediction(predictor: Predictor) -> None:
     top = [int(index) for index in np.argsort(probabilities)[::-1][:TOP_K]]
     st.metric("Predicted letter", LETTERS[top[0]])
     for index in top:
-        name, bar, value = st.columns([1, 4, 1])
-        name.write(f"**{LETTERS[index]}**")
-        bar.progress(float(probabilities[index]))
-        value.write(f"{float(probabilities[index]):.0%}")
+        letter = LETTERS[index]
+        probability = float(probabilities[index])
+        thumb, name, bar, value = st.columns([1, 1, 3, 1])
+        thumb.image(str(PATH_LSF_ALPHABET / f"{letter}.png"), width=50)
+        name.write(f"**{letter}**")
+        bar.progress(probability)
+        value.write(f"{probability:.0%}")
+    st.caption("Letter drawings: Alphabet LSF chart (public domain), via Wikimedia Commons")
     metrics = predictor.metrics
     test_macro = metrics.get("test_macro_top1")
     if test_macro is not None:
