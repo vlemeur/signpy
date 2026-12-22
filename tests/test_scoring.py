@@ -1,14 +1,10 @@
-"""Tests for landmark normalization and capture-payload parsing."""
+"""Tests for landmark normalization and hand geometry."""
 
 import numpy as np
 import pytest
 
 from signpy.landmarks import scoring
-from signpy.landmarks.scoring import (
-    HAND_LANDMARKS,
-    frames_from_payload,
-    normalize_hand_plain,
-)
+from signpy.landmarks.scoring import HAND_LANDMARKS, normalize_hand_plain
 
 
 def _fake_hand(spread: float = 1.0, seed: int = 0) -> np.ndarray:
@@ -18,29 +14,6 @@ def _fake_hand(spread: float = 1.0, seed: int = 0) -> np.ndarray:
     hand[0] = (0.0, 0.0, 0.0)
     hand[9] = (0.0, -1.0, 0.0)
     return hand
-
-
-def _payload(frames: list[list[list[float]] | None]) -> dict:
-    """Build a capture payload; None marks a frame without a hand."""
-    return {
-        "status": "live",
-        "frames": [
-            {
-                "timeMs": index,
-                "hands": (
-                    []
-                    if frame is None
-                    else [
-                        {
-                            "handedness": "Right",
-                            "landmarks": [{"x": x, "y": y, "z": z} for x, y, z in frame],
-                        }
-                    ]
-                ),
-            }
-            for index, frame in enumerate(frames)
-        ],
-    }
 
 
 def test_normalize_hand_plain_is_translation_and_scale_invariant() -> None:
@@ -92,38 +65,6 @@ def test_chirality_sign_is_invariant_to_rotation_translation_and_scale() -> None
     assert scoring.chirality_sign(transformed) == scoring.chirality_sign(hand)
 
 
-def test_hand_from_frame_rejects_invalid_frames() -> None:
-    assert scoring.hand_from_frame({"hands": []}) is None
-    assert scoring.hand_from_frame({}) is None
-    short = {"hands": [{"landmarks": [{"x": 0.0, "y": 0.0, "z": 0.0}] * 5}]}
-    assert scoring.hand_from_frame(short) is None
-
-
 def test_hand_connections_cover_every_landmark() -> None:
     touched = {index for pair in scoring.HAND_CONNECTIONS for index in pair}
     assert touched == set(range(HAND_LANDMARKS))
-
-
-def test_hand_from_frame_extracts_first_hand() -> None:
-    hand = _fake_hand()
-    frame = {
-        "hands": [
-            {"handedness": "Right", "landmarks": [{"x": x, "y": y, "z": z} for x, y, z in hand]}
-        ]
-    }
-    extracted = scoring.hand_from_frame(frame)
-    assert extracted is not None
-    np.testing.assert_allclose(extracted, hand)
-
-
-def test_frames_from_payload_keeps_only_valid_hands() -> None:
-    hand = _fake_hand()
-    short = hand[:5]
-    frames = frames_from_payload(_payload([hand.tolist(), None, short.tolist(), hand.tolist()]))
-    assert len(frames) == 2
-    assert frames[0].shape == (HAND_LANDMARKS, 3)
-
-
-def test_frames_from_payload_on_empty_capture() -> None:
-    assert frames_from_payload({"status": "live", "frames": []}) == []
-    assert frames_from_payload({}) == []

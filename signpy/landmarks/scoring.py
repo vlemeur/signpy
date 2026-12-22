@@ -1,11 +1,9 @@
-"""Landmark constants, hand normalization and capture-payload parsing.
+"""Landmark constants and hand normalization.
 
 Only what the benchmark models and the live recognition app need: the
-landmark indexes, the ``plain`` normalization used as model features, and the
-parsing of the frames streamed by the capture component.
+landmark indexes, the hand connections and the ``plain`` normalization used
+as model features.
 """
-
-from typing import Any
 
 import numpy as np
 
@@ -74,24 +72,3 @@ def chirality_sign(landmarks: np.ndarray) -> int:
     pinky = normalized[PINKY_MCP]
     area = index[0] * pinky[1] - index[1] * pinky[0]
     return int(np.sign(area))
-
-
-def hand_from_frame(frame: dict[str, Any]) -> np.ndarray | None:
-    """Return the first detected hand of a frame as an array, or None."""
-    hands = frame.get("hands") or []
-    if not hands:
-        return None
-    landmarks = hands[0].get("landmarks") or []
-    if len(landmarks) != HAND_LANDMARKS:
-        return None
-    return np.array([[point["x"], point["y"], point["z"]] for point in landmarks], dtype=float)
-
-
-def frames_from_payload(payload: dict[str, Any]) -> list[np.ndarray]:
-    """Extract the first detected hand of each frame from a capture payload."""
-    frames = []
-    for frame in payload.get("frames", []):
-        hand = hand_from_frame(frame)
-        if hand is not None:
-            frames.append(hand)
-    return frames

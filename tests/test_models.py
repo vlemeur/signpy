@@ -198,3 +198,36 @@ def test_gru_motion_accepts_hand_and_wrist_features() -> None:
     model.fit(motion_sequences, labels)
     assert model.rnn.input_size == 65
     assert 0 <= model.predict(motion_sequences[0]) < NUM_CLASSES
+
+
+def test_mlp_predict_proba_frame_weights_select_the_last_frame() -> None:
+    sequences, labels = _dataset("AB", n_sequences=2, n_frames=4)
+    model = build_model("mlp", seed=0, epochs=2)
+    assert isinstance(model, MLPModel)
+    model.fit(sequences, labels)
+    sequence = sequences[0]
+    weights = np.array([0.0, 0.0, 0.0, 1.0])  # only the last frame counts
+    weighted = model.predict_proba(sequence, weights)
+    last_only = model.predict_proba(sequence[-1:], np.array([1.0]))
+    np.testing.assert_allclose(weighted, last_only, atol=1e-6)
+    assert weighted.sum() == pytest.approx(1.0)
+
+
+def test_mlp_predict_proba_defaults_to_the_uniform_mean() -> None:
+    sequences, labels = _dataset("AB", n_sequences=2, n_frames=4)
+    model = build_model("mlp", seed=0, epochs=2)
+    assert isinstance(model, MLPModel)
+    model.fit(sequences, labels)
+    sequence = sequences[0]
+    uniform = model.predict_proba(sequence)
+    ones = model.predict_proba(sequence, np.ones(len(sequence)))
+    np.testing.assert_allclose(uniform, ones, atol=1e-6)
+
+
+def test_mlp_predict_proba_rejects_mismatched_weights() -> None:
+    sequences, labels = _dataset("AB", n_sequences=1, n_frames=4)
+    model = build_model("mlp", seed=0, epochs=1)
+    assert isinstance(model, MLPModel)
+    model.fit(sequences, labels)
+    with pytest.raises(ValueError, match="frame weights"):
+        model.predict_proba(sequences[0], np.array([1.0, 1.0]))
