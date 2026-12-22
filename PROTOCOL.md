@@ -35,10 +35,11 @@ prediction runs on the server:
 flowchart LR
     A["Webcam"] --> B["MediaPipe Tasks Vision<br/>in the browser, at video frame rate"]
     B --> C["Neon skeleton overlay<br/>drawn every frame"]
-    B -->|"landmarks every 100 ms"| D["/api/predict<br/>rolling window of 10 frames, 1 s of history"]
-    D --> E["Normalize + MLP per frame<br/>63 → hidden → 26 logits"]
-    E --> F["Recency-weighted mean<br/>newest frame weighs 1, older 0.75× less"]
-    F --> G["Letter + top-5 probabilities"]
+    B -->|"landmarks, every frame"| D["Hidden textbox<br/>polled by a gr.Timer every 100 ms"]
+    D --> E["Rolling window of 10 frames<br/>1 s of history, per-session gr.State"]
+    E --> F["Normalize + MLP per frame<br/>63 → hidden → 26 logits"]
+    F --> G["Recency-weighted mean<br/>newest frame weighs 1, older 0.75× less"]
+    G --> H["Letter + top-5 probabilities"]
 ```
 
 - **Normalization** (`normalize_hand_plain`): translate so the wrist is at the
@@ -198,19 +199,13 @@ backlit scene.
 
 ## Deployment
 
-The app is a custom FastAPI server (Gradio mounted as the page shell, MediaPipe
-running in the browser), served by uvicorn on port 7860.
+Live demo: https://huggingface.co/spaces/vlemeur/signpy (Hugging Face Spaces,
+Gradio SDK, free tier). Publish with `just space-publish vlemeur/signpy` —
+`space/publish.py` assembles the Space repo and uploads it via the Hub API
+(one-time `uv run --locked hf auth login`).
 
-- **Hugging Face Spaces, Gradio SDK (free CPU)**: the Space repository is
-  assembled from the working tree by `space/publish.sh` — entry point
-  (`space/app.py`), Space card (`space/README.md`, `sdk: gradio`,
-  `python_version: "3.14"`) and a minimal pinned `space/requirements.txt`
-  (runtime deps only; training stack excluded). Publish with
-  `just space-publish <hf-user>/<space>` after `uv run --locked hf auth login`;
-  the first push needs `FORCE=1`. On Spaces, `main()` binds `0.0.0.0` (the
-  `SPACE_ID` env var is set) and the model downloads from the public HF model
-  repo at startup. Whether the SDK image supports Python 3.14 is unverified.
-- **Docker SDK (paid on HF)**: `docker/` builds the same app; the Dockerfile
-  already exposes port 7860.
-- **Static hosting (GitHub Pages)**: possible only as a future ONNX export
-  running fully client-side; not implemented.
+Two constraints of that runtime are easy to break by accident: the base image
+is Python 3.10 (a test guards the grammar) and the ZeroGPU startup check
+requires a `@spaces.GPU` function — `signpy/app/zerogpu.py` provides one that
+is never called (CPU-only inference, no quota consumed). Details in the
+module docstrings.

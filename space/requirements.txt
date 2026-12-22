@@ -1,14 +1,19 @@
---extra-index-url https://download.pytorch.org/whl/cpu
 # Runtime dependencies of the SignPy web app only (browser-side MediaPipe,
-# no training stack). Direct dependencies pinned from uv.lock; pip resolves
-# the transitive ones. Regenerate pins with `uv export --locked --no-dev`.
+# no training stack). Direct dependencies only; pip resolves the transitive
+# ones on the Space. The app is a standard Gradio Blocks app (demo.launch()),
+# so fastapi/pydantic/uvicorn come transitively with gradio.
+#
+# The Space runs on ZeroGPU hardware, whose base image is fixed at
+# Python 3.10 (the python_version frontmatter is ignored there). Pins below
+# are the newest versions compatible with 3.10 — newer pins from uv.lock
+# (numpy 2.5, sklearn 1.10) require >=3.11/3.12. torch is pinned to 2.13.0,
+# the newest version supported by ZeroGPU.
+# Verified end-to-end on Python 3.10 with HF's exact pip command: imports,
+# app construction, artifact load and prediction (artifacts trained under
+# torch 2.16.0 / numpy 2.5.5; predictions match the training env to 1e-8).
 gradio==6.34.0
-numpy==2.5.5
-uvicorn==0.56.0
-fastapi==0.168.3
-pydantic==2.14.4
+numpy==2.2.6
 huggingface-hub==1.33.0
 joblib==1.6.0
-scikit-learn==1.10.0
-torch==2.16.0 ; sys_platform != 'linux'
-torch==2.16.0+cpu ; sys_platform == 'linux'
+scikit-learn==1.7.2
+torch==2.13.0

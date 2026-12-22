@@ -7,10 +7,12 @@ Real-time recognition of the LSF manual alphabet (dactylologie) from your
 webcam. A Gradio app runs MediaPipe hand detection in the browser and
 predicts the signed letter continuously — no button, no recording step.
 
+**Live demo**: https://huggingface.co/spaces/vlemeur/signpy
+
 **Status**: working recognition model, evaluated on a small signer pool —
 0.80 macro top-1 in leave-one-signer-out tuning, 0.58 on a sealed test split
 of 78 clips from 3 unseen signers. Expect lower accuracy on unseen signers,
-especially left-handed ones. Details, protocol and honest limitations:
+especially left-handed ones. Details, protocol and limitations:
 [PROTOCOL.md](PROTOCOL.md).
 
 ## Quickstart

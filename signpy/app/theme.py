@@ -116,6 +116,12 @@ h1, h2, h3, .prose h1, .prose h2, .prose h3 {{
   color: {NEON}; font-size: 0.85rem; margin: 8px 0; min-height: 1.2rem;
   font-family: 'SourceCodePro', monospace;
 }}
+#signpy-landmarks {{
+  display: none;  /* hidden transport: APP_JS writes frames here, the gr.Timer polls it */
+}}
+#signpy-gpu-heartbeat {{
+  display: none;  /* ZeroGPU startup-check heartbeat button, never clicked */
+}}
 .signpy-header {{
   display: flex; align-items: center; gap: 16px;
   padding: 8px 4px 16px 4px;
@@ -231,21 +237,21 @@ def footer_html(metrics: dict) -> str:
     return f"<div>{rows}</div>"
 
 
-# Client-side live app, injected with mount_gradio_app(js=APP_JS). The whole
+# Client-side live app, injected with demo.launch(js=APP_JS). The whole
 # capture chain runs in the browser, like the former Streamlit component:
 # the camera auto-starts on page load (no record button), MediaPipe Tasks
 # Vision detects the hand at video frame rate and the neon skeleton is drawn
 # on the overlay canvas every frame — smooth, with no server round-trip.
-# Every SEND_MS the first hand's landmarks are posted to /api/predict, which
-# returns the prediction panel HTML rendered into #signpy-panel. The backend
-# averages per-frame probabilities over a 10-frame window (1 s of history)
-# with exponential recency weighting, so a new letter dominates within ~1 s.
+# Every detected frame's landmarks are written into the hidden
+# #signpy-landmarks textbox; the server-side gr.Timer polls it every 100 ms
+# (see web.build_app), which averages per-frame probabilities over a 10-frame
+# window (1 s of history) with exponential recency weighting, so a new letter
+# dominates within ~1 s.
 _APP_JS_TEMPLATE = """
 (() => {
   const BUNDLE_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.0.1/vision_bundle.mjs';
   const WASM_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.0.1/wasm';
   const MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
-  const SEND_MS = 100;
   const MIN_HAND_SCORE = 0.5;
   const CONNECTIONS = __CONNECTIONS__;
   const NEON = '__NEON__';
@@ -259,15 +265,10 @@ _APP_JS_TEMPLATE = """
   let landmarker = null;
   let running = false;
   let lastVideoTime = -1;
-  let lastSentAt = 0;
   let frameCount = 0;
   let fps = 0;
   let lastFpsAt = performance.now();
-  let clientId = localStorage.getItem('signpy-client');
-  if (!clientId) {
-    clientId = crypto.randomUUID();
-    localStorage.setItem('signpy-client', clientId);
-  }
+  let landmarksEl = null;
 
   async function createLandmarker(module, fileset, delegate) {
     return module.HandLandmarker.createFromOptions(fileset, {
@@ -314,7 +315,7 @@ _APP_JS_TEMPLATE = """
       lastVideoTime = video.currentTime;
       const result = landmarker.detectForVideo(video, performance.now());
       draw(result);
-      maybeSend(result);
+      writeFrame(result);
       updateFps();
     }
     requestAnimationFrame(loop);
@@ -348,27 +349,24 @@ _APP_JS_TEMPLATE = """
     statusEl.textContent = 'Live: ' + shape + ' - ' + fps + ' fps';
   }
 
-  async function maybeSend(result) {
-    const now = performance.now();
-    if (now - lastSentAt < SEND_MS) return;
-    lastSentAt = now;
+  // Write the frame into the hidden gradio textbox; the server-side gr.Timer
+  // polls it every 100 ms (web.build_app). Written every detected frame so
+  // the timer always reads the freshest landmarks. The element lookup is
+  // retried until gradio has mounted the component.
+  function writeFrame(result) {
+    if (!landmarksEl) {
+      const root = document.getElementById('signpy-landmarks');
+      landmarksEl = root ? root.querySelector('input, textarea') : null;
+    }
+    if (!landmarksEl) return;
     const hands = result.landmarks || [];
     const scores = (result.handednesses || []).map((h) => (h[0] ? h[0].score : 0));
     const accepted = hands.filter((_, i) => (scores[i] || 0) >= MIN_HAND_SCORE);
     const landmarks = accepted.length
       ? accepted[0].map((p) => [p.x, p.y, p.z])
       : [];
-    try {
-      const response = await fetch('/api/predict', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ client_id: clientId, landmarks: landmarks }),
-      });
-      const data = await response.json();
-      document.getElementById('signpy-panel').innerHTML = data.html;
-    } catch (e) {
-      /* keep the last panel on network errors */
-    }
+    landmarksEl.value = JSON.stringify(landmarks);
+    landmarksEl.dispatchEvent(new Event('input', { bubbles: true }));
   }
 
   function updateFps() {
