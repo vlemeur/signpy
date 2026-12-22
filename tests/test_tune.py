@@ -236,3 +236,24 @@ def test_main_resumes_study_and_keeps_the_global_best(tmp_path, monkeypatch) -> 
         storage=f"sqlite:///{tmp_path / 'optuna.db'}",
     )
     assert len(study.trials) == 2
+
+
+def test_main_tags_mlflow_runs_with_the_model_name(tmp_path, monkeypatch) -> None:
+    """Every tracked run carries its model name as an MLflow tag."""
+    import mlflow
+
+    monkeypatch.setattr("signpy.bench.tune.load_dataset", lambda *args: [])
+    monkeypatch.setattr("signpy.bench.tune.prepare_clips", lambda samples, model=None: [])
+    monkeypatch.setattr("signpy.bench.tune.signer_folds", lambda clips: [([], [])])
+    monkeypatch.setattr("signpy.bench.tune.score_fold", lambda *args, **kwargs: 0.5)
+
+    arguments = ["--root", str(tmp_path), "--model", "gru", "--trials", "1", "--jobs", "1"]
+    assert main(arguments) == 0
+
+    client = mlflow.tracking.MlflowClient()
+    experiment = client.get_experiment_by_name("signpy-gru")
+    assert experiment is not None
+    runs = client.search_runs([experiment.experiment_id])
+    assert len(runs) == 1
+    assert runs[0].data.tags["model"] == "gru"
+    assert runs[0].data.tags["optuna_study"] == "signpy-gru"

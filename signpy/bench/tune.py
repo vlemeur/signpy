@@ -21,7 +21,7 @@ in ``<root>/optuna.db``: rerunning a command appends trials instead of starting
 over. Finished runs already present in ``<root>/mlflow.db`` are imported once
 so earlier batches also contribute to the best score. Every trial is tracked
 in MLflow (SQLite backend, one run per trial: hyperparameters, per-fold scores
-and the mean objective), comparable in the UI::
+and the mean objective), tagged with the model name, comparable in the UI::
 
     just tune gru_motion 30  # run or resume a study
     just mlflow-ui           # http://localhost:5000
@@ -382,7 +382,7 @@ def main(argv: list[str] | None = None) -> int:
             args.seed,
             track=True,
             jobs=jobs,
-            run_tags={"optuna_study": study.study_name},
+            run_tags={"optuna_study": study.study_name, "model": args.model},
         ),
         n_trials=args.trials,
     )

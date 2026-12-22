@@ -70,3 +70,8 @@ tune model trials="20" jobs="0":
 # Launch the MLflow UI to compare tuning runs (http://localhost:5000)
 mlflow-ui:
     uv run --locked mlflow ui --backend-store-uri sqlite:///data/mlflow.db --port 5000
+
+# Plot the distribution of tuning scores per model from data/mlflow.db
+# Writes data/tuning_distributions.html (local cache, never committed)
+viz:
+    uv run --locked python -m signpy.bench.viz
