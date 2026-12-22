@@ -60,8 +60,9 @@ docker:
 # Run or resume an Optuna study for one model (mlp, gru, gru_motion, histgb)
 # Trials persist in data/optuna.db and are tracked in MLflow
 # Usage: just tune mlp 30      # or: just tune gru_motion 30 4  (4 parallel folds)
-tune model trials="20" jobs="0":
-    uv run --locked python -m signpy.bench.tune --model {{model}} --trials {{trials}} --jobs {{jobs}}
+# Extra flags are passed through, e.g.: just tune mlp 30 0 --mirror-augment
+tune model trials="20" jobs="0" *args:
+    uv run --locked python -m signpy.bench.tune --model {{model}} --trials {{trials}} --jobs {{jobs}} {{args}}
 
 # Launch the MLflow UI to compare tuning runs (http://localhost:5000)
 mlflow-ui:
@@ -72,16 +73,22 @@ mlflow-ui:
 viz:
     uv run --locked python -m signpy.bench.viz
 
+# Render the seaborn tuning figures embedded in PROTOCOL.md (committed under assets/)
+figures:
+    uv run --locked python -m signpy.bench.figures --root data --output assets/tuning_parameters.png --models-output assets/model_scores.png
+
 # Fit the final model on train+val with its best tuned params, score the sealed
 # test split ONCE (one-shot protocol) and export the artifact to data/export/<model>/
 # Usage: just export mlp        # or: just export gru_motion / histgb / gru
-export model="mlp":
-    uv run --locked python -m signpy.bench.export --model {{model}}
+# Extra flags are passed through, e.g.: just export mlp --mirror-augment
+export model="mlp" *args:
+    uv run --locked python -m signpy.bench.export --model {{model}} {{args}}
 
 # Upload the exported artifact to Hugging Face (user-run, requires HF_TOKEN)
 # Usage: just publish mlp vlemeur/signpy-mlp
-publish model="mlp" repo="vlemeur/signpy-mlp":
-    uv run --locked python -m signpy.bench.export --model {{model}} --repo-id {{repo}} --upload-only
+# Extra flags are passed through, e.g.: just publish mlp vlemeur/signpy-mlp --mirror-augment
+publish model="mlp" repo="vlemeur/signpy-mlp" *args:
+    uv run --locked python -m signpy.bench.export --model {{model}} --repo-id {{repo}} --upload-only {{args}}
 
 # Render per-letter hand-skeleton target images from the dataset prototypes
 # Preview in data/alphabet_skeletons/ (local cache, never committed)
