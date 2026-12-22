@@ -18,7 +18,12 @@ from pathlib import Path
 import numpy as np
 
 from signpy.bench.splits import normalize_signer, split_for_signer
-from signpy.landmarks.scoring import HAND_LANDMARKS, normalize_hand_plain
+from signpy.landmarks.scoring import (
+    HAND_LANDMARKS,
+    MIDDLE_MCP,
+    WRIST,
+    normalize_hand_plain,
+)
 
 LETTERS = tuple("ABCDEFGHIJKLMNOPQRSTUVWXYZ")
 NUM_CLASSES = len(LETTERS)
@@ -43,6 +48,37 @@ class Sample:
     def plain(self) -> np.ndarray:
         """Return wrist-relative, scale-normalized frames, shape ``(n, 21, 3)``."""
         return np.array([normalize_hand_plain(frame) for frame in self.frames])
+
+    def plain_motion(self) -> np.ndarray:
+        """Return normalized hand shapes plus the 2D wrist trajectory.
+
+        The result has shape ``(n, 65)``: the 63 features of ``plain()`` and
+        the wrist XY position relative to the clip mean, divided by the median
+        hand scale of the clip. Unlike ``plain()``, this preserves global hand
+        motion while remaining invariant to camera translation and distance.
+        """
+        if len(self.frames) == 0:
+            msg = "Cannot compute motion features on an empty sequence."
+            raise ValueError(msg)
+        plain = self.plain().reshape(len(self.frames), HAND_LANDMARKS * 3)
+        wrist = self.frames[:, WRIST, :2]
+        scales = np.linalg.norm(
+            self.frames[:, MIDDLE_MCP, :] - self.frames[:, WRIST, :],
+            axis=1,
+        )
+        scale = float(np.median(scales))
+        if scale < 1e-6:
+            msg = "Hand scale is too small: the wrist and middle-MCP landmarks overlap."
+            raise ValueError(msg)
+        trajectory = (wrist - wrist.mean(axis=0)) / scale
+        return np.concatenate([plain, trajectory], axis=1)
+
+
+def model_features(sample: Sample, model: str | None = None) -> np.ndarray:
+    """Return the features expected by ``model`` for one sample."""
+    if model == "gru_motion":
+        return sample.plain_motion()
+    return sample.plain()
 
 
 def letter_is_valid(letter: str) -> bool:

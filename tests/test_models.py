@@ -9,6 +9,7 @@ from signpy.bench.models import (
     ChanceModel,
     FrameModel,
     GRUModel,
+    GRUMotionModel,
     Model,
     PrototypeModel,
     _majority_vote,
@@ -46,7 +47,7 @@ def _dataset(
 
 
 def test_model_names_are_unique() -> None:
-    assert len(MODEL_NAMES) == len(set(MODEL_NAMES)) == 7
+    assert len(MODEL_NAMES) == len(set(MODEL_NAMES)) == 8
 
 
 def test_build_model_returns_every_model_with_its_name() -> None:
@@ -161,4 +162,27 @@ def test_gru_handles_variable_length_sequences() -> None:
     labels.append(labels[0])
     model = GRUModel(epochs=2, batch_size=2)
     model.fit(sequences, labels)
+    assert model.rnn.input_size == 63
     assert 0 <= model.predict(sequences[-1]) < NUM_CLASSES
+
+
+def test_gru_motion_accepts_hand_and_wrist_features() -> None:
+    sequences, labels = _dataset("AB", n_sequences=2, n_frames=4)
+    motion_sequences = [
+        np.concatenate(
+            [sequence.reshape(len(sequence), 63), np.zeros((len(sequence), 2))],
+            axis=1,
+        )
+        for sequence in sequences
+    ]
+    model = build_model(
+        "gru_motion",
+        seed=0,
+        epochs=2,
+        batch_size=2,
+        weight_decay=1e-4,
+    )
+    assert isinstance(model, GRUMotionModel)
+    model.fit(motion_sequences, labels)
+    assert model.rnn.input_size == 65
+    assert 0 <= model.predict(motion_sequences[0]) < NUM_CLASSES

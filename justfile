@@ -60,3 +60,18 @@ install-kernel:
 # Build and run the Docker application
 docker:
     sh .streamlit/build.sh
+
+# Run or resume an Optuna study for one model (mlp, gru, gru_motion, histgb)
+# Trials persist in data/optuna.db and are tracked in MLflow
+# Usage: just tune mlp 30      # or: just tune gru_motion 30 4  (4 parallel folds)
+tune model trials="20" jobs="0":
+    uv run --locked python -m signpy.bench.tune --model {{model}} --trials {{trials}} --jobs {{jobs}}
+
+# Launch the MLflow UI to compare tuning runs (http://localhost:5000)
+mlflow-ui:
+    uv run --locked mlflow ui --backend-store-uri sqlite:///data/mlflow.db --port 5000
+
+# Plot the distribution of tuning scores per model from data/mlflow.db
+# Writes data/tuning_distributions.html (local cache, never committed)
+viz:
+    uv run --locked python -m signpy.bench.viz

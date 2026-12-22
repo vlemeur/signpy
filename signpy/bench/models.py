@@ -1,6 +1,6 @@
 """Benchmark models for the LSF fingerspelling (dactylologie) alphabet.
 
-Seven explicitly named approaches:
+Eight explicitly named approaches:
 
 - ``chance``: uniform random letter, fixed seed (floor baseline);
 - ``prototype``: per-letter mean prototype, nearest centroid (numpy);
@@ -8,12 +8,15 @@ Seven explicitly named approaches:
 - ``randomforest``: scikit-learn ``RandomForestClassifier``;
 - ``histgb``: scikit-learn ``HistGradientBoostingClassifier``;
 - ``mlp``: PyTorch MLP;
-- ``gru``: PyTorch GRU over the whole clip.
+- ``gru``: PyTorch GRU over the whole clip;
+- ``gru_motion``: PyTorch GRU over hand shapes and wrist trajectory.
 
-Every model but ``gru`` classifies frames independently and aggregates the
-frame predictions by majority vote over the clip, so the static/temporal
-comparison is honest: only ``gru`` sees the frame order, and it is what
-separates the moving letters J and Z from static look-alikes.
+Every model but ``gru`` and ``gru_motion`` classifies frames independently and
+aggregates the frame predictions by majority vote over the clip, so the
+static/temporal comparison is honest: only the recurrent models see the frame
+order. ``gru_motion`` also receives the wrist trajectory that ``plain()``
+removes, which is what separates the moving letters J and Z from static
+look-alikes.
 """
 
 from abc import ABC, abstractmethod
@@ -29,7 +32,16 @@ from signpy.bench.dataset import NUM_CLASSES
 from signpy.landmarks.scoring import HAND_LANDMARKS
 
 INPUT_SIZE = HAND_LANDMARKS * 3
-MODEL_NAMES = ("chance", "prototype", "logreg", "randomforest", "histgb", "mlp", "gru")
+MODEL_NAMES = (
+    "chance",
+    "prototype",
+    "logreg",
+    "randomforest",
+    "histgb",
+    "mlp",
+    "gru",
+    "gru_motion",
+)
 
 
 class Model(ABC):
@@ -185,11 +197,12 @@ class MLPModel(FrameModel):
 class GRUModel(Model):
     """gru: PyTorch GRU over the whole clip, linear head on the last hidden state.
 
-    The only model that sees the frame order: the temporal recurrence is what
-    separates the moving letters J and Z from static look-alikes.
+    The recurrence sees the frame order. ``gru_motion`` subclasses this model
+    with additional wrist-trajectory input features.
     """
 
     name = "gru"
+    input_size = INPUT_SIZE
 
     def __init__(
         self,
@@ -198,20 +211,26 @@ class GRUModel(Model):
         batch_size: int = 8,
         lr: float = 2e-3,
         seed: int = 0,
+        weight_decay: float = 0.0,
     ) -> None:
         self.hidden = hidden
         self.epochs = epochs
         self.batch_size = batch_size
         self.lr = lr
         self.seed = seed
+        self.weight_decay = weight_decay
         self.rnn: Any = None
         self.head: Any = None
 
     def fit(self, sequences: list[np.ndarray], labels: list[int]) -> None:
         torch.manual_seed(self.seed)
-        rnn = torch.nn.GRU(INPUT_SIZE, self.hidden, batch_first=True)
+        rnn = torch.nn.GRU(self.input_size, self.hidden, batch_first=True)
         head = torch.nn.Linear(self.hidden, NUM_CLASSES)
-        optimizer = torch.optim.Adam(list(rnn.parameters()) + list(head.parameters()), lr=self.lr)
+        optimizer = torch.optim.Adam(
+            list(rnn.parameters()) + list(head.parameters()),
+            lr=self.lr,
+            weight_decay=self.weight_decay,
+        )
         loss_fn = torch.nn.CrossEntropyLoss()
         arrays = [np.array([flatten(frame) for frame in sequence]) for sequence in sequences]
         targets = torch.tensor(labels, dtype=torch.long)
@@ -247,6 +266,13 @@ class GRUModel(Model):
         return int(logits.argmax())
 
 
+class GRUMotionModel(GRUModel):
+    """gru_motion: GRU over 63 hand-shape features plus 2D wrist trajectory."""
+
+    name = "gru_motion"
+    input_size = INPUT_SIZE + 2
+
+
 def build_model(name: str, seed: int = 0, **hyperparameters: Any) -> Model:
     """Return a benchmark model by name (see ``MODEL_NAMES``).
 
@@ -276,5 +302,7 @@ def build_model(name: str, seed: int = 0, **hyperparameters: Any) -> Model:
         return MLPModel(seed=seed, **hyperparameters)
     if name == "gru":
         return GRUModel(seed=seed, **hyperparameters)
+    if name == "gru_motion":
+        return GRUMotionModel(seed=seed, **hyperparameters)
     msg = f"Unknown model {name!r}. Expected one of {MODEL_NAMES}."
     raise ValueError(msg)
