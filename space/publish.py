@@ -12,6 +12,7 @@ Requires one-time auth: uv run --locked hf auth login
 """
 
 import argparse
+import ast
 import shutil
 import tempfile
 from pathlib import Path
@@ -39,6 +40,22 @@ def local_files(work: Path) -> set[str]:
     return {path.relative_to(work).as_posix() for path in work.rglob("*") if path.is_file()}
 
 
+def check_python_310_compatible(work: Path) -> None:
+    """Refuse to upload files that do not parse with the Python 3.10 grammar.
+
+    The Space's ZeroGPU image is fixed at Python 3.10 while ruff formats the
+    repo for py314 and can emit 3.14-only syntax (e.g. PEP 758 unparenthesized
+    multi-except); local tests run on 3.14 and cannot catch that. Raises
+    SyntaxError with the offending file and line.
+    """
+    for path in sorted(work.rglob("*.py")):
+        ast.parse(
+            path.read_text(encoding="utf-8"),
+            filename=str(path),
+            feature_version=(3, 10),
+        )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("space_id", help="HF Space id, e.g. vlemeur/signpy")
@@ -50,6 +67,13 @@ def main() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         assemble(work)
+        try:
+            check_python_310_compatible(work)
+        except SyntaxError as error:
+            raise SystemExit(
+                f"Publish aborted: {error.filename}:{error.lineno} is not valid Python 3.10 "
+                f"({error.msg}). The Space image is fixed at Python 3.10 — rephrase the code."
+            ) from error
         files = local_files(work)
         if args.dry_run:
             print(f"Would upload {len(files)} files to {args.space_id}:")

@@ -3109,7 +3109,6 @@ name = "signpy"
 version = "0.0.0"
 source = { editable = "." }
 dependencies = [
-    { name = "fastapi" },
     { name = "gradio" },
     { name = "huggingface-hub" },
     { name = "joblib" },
@@ -3119,11 +3118,9 @@ dependencies = [
     { name = "optuna" },
     { name = "pillow" },
     { name = "plotly" },
-    { name = "pydantic" },
     { name = "scikit-learn" },
     { name = "torch", version = "2.16.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'linux'" },
     { name = "torch", version = "2.16.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "sys_platform == 'linux'" },
-    { name = "uvicorn" },
 ]
 
 [package.dev-dependencies]
@@ -3142,7 +3139,6 @@ notebooks = [
 
 [package.metadata]
 requires-dist = [
-    { name = "fastapi", specifier = ">=0.115,<1" },
     { name = "gradio", specifier = ">=6.0,<7" },
     { name = "huggingface-hub", specifier = ">=1.33,<2" },
     { name = "joblib", specifier = ">=1.5.2,<2" },
@@ -3152,11 +3148,9 @@ requires-dist = [
     { name = "optuna", specifier = ">=4.0,<5" },
     { name = "pillow", specifier = ">=12,<13" },
     { name = "plotly", specifier = ">=6.3.1,<7" },
-    { name = "pydantic", specifier = ">=2,<3" },
     { name = "scikit-learn", specifier = ">=1.7,<2" },
     { name = "torch", marker = "sys_platform != 'linux'", specifier = ">=2.9,<3" },
     { name = "torch", marker = "sys_platform == 'linux'", specifier = ">=2.9,<3", index = "https://download.pytorch.org/whl/cpu" },
-    { name = "uvicorn", specifier = ">=0.30,<1" },
 ]
 
 [package.metadata.requires-dev]

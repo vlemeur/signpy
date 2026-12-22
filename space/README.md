@@ -4,7 +4,7 @@ colorFrom: blue
 colorTo: indigo
 sdk: gradio
 app_file: app.py
-python_version: "3.14"
+python_version: "3.10"
 short_description: Real-time LSF fingerspelling recognition from your webcam
 tags:
   - sign-language
